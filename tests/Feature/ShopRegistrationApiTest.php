@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Plan;
 use App\Models\Shop;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -13,6 +14,16 @@ class ShopRegistrationApiTest extends TestCase
 
     public function test_shop_registration_creates_shop_owner_relation_and_token(): void
     {
+        $plan = Plan::create([
+            'name' => 'Starter',
+            'slug' => 'starter',
+            'price' => 2500,
+            'duration_days' => 30,
+            'max_shops' => 1,
+            'max_users' => 5,
+            'is_active' => true,
+        ]);
+
         $response = $this->postJson('/api/shops/register', [
             'shop' => [
                 'name' => 'City Mart',
@@ -28,6 +39,8 @@ class ShopRegistrationApiTest extends TestCase
                 'password' => 'password',
                 'password_confirmation' => 'password',
             ],
+            'plan_id' => $plan->id,
+            'payment_method' => 'cash',
             'device_name' => 'mobile',
         ]);
 
