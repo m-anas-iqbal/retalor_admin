@@ -47,32 +47,55 @@ class ShopRegistrationController extends Controller
                 'status' => 'active',
             ]);
 
-            $subscription = Subscription::create([
-                'shop_id' => $shop->id,
-                'plan_id' => $plan->id,
-                'status' => 'pending',
-                'price' => $plan->price,
-                'notes' => $data['payment_notes'] ?? null,
-            ]);
+            $isFreeOrTrial = $plan->is_trial || (float) $plan->price <= 0;
 
-            $screenshotPath = null;
+            if ($isFreeOrTrial) {
+                $startsAt = today();
+                $endsAt = $startsAt->copy()->addDays($plan->duration_days);
 
-            if ($request->hasFile('payment_screenshot')) {
-                $screenshotPath = $request->file('payment_screenshot')->store('subscription-payments', 'public');
+                $subscription = Subscription::create([
+                    'shop_id' => $shop->id,
+                    'plan_id' => $plan->id,
+                    'status' => $plan->is_trial ? 'trial' : 'active',
+                    'price' => $plan->price,
+                    'starts_at' => $startsAt->toDateString(),
+                    'ends_at' => $endsAt->toDateString(),
+                    'trial_ends_at' => $plan->is_trial ? $endsAt->toDateString() : null,
+                    'subscribed_at' => now(),
+                    'notes' => $data['payment_notes'] ?? null,
+                ]);
+
+                $paymentPayload = null;
+            } else {
+                $subscription = Subscription::create([
+                    'shop_id' => $shop->id,
+                    'plan_id' => $plan->id,
+                    'status' => 'pending',
+                    'price' => $plan->price,
+                    'notes' => $data['payment_notes'] ?? null,
+                ]);
+
+                $screenshotPath = null;
+
+                if ($request->hasFile('payment_screenshot')) {
+                    $screenshotPath = $request->file('payment_screenshot')->store('subscription-payments', 'local');
+                }
+
+                $payment = SubscriptionPayment::create([
+                    'subscription_id' => $subscription->id,
+                    'shop_id' => $shop->id,
+                    'plan_id' => $plan->id,
+                    'user_id' => $owner->id,
+                    'payment_method' => $data['payment_method'],
+                    'status' => 'pending',
+                    'amount' => $plan->price,
+                    'reference_no' => $data['payment_reference'] ?? null,
+                    'screenshot_path' => $screenshotPath,
+                    'notes' => $data['payment_notes'] ?? null,
+                ]);
+
+                $paymentPayload = $this->transformPayment($payment);
             }
-
-            $payment = SubscriptionPayment::create([
-                'subscription_id' => $subscription->id,
-                'shop_id' => $shop->id,
-                'plan_id' => $plan->id,
-                'user_id' => $owner->id,
-                'payment_method' => $data['payment_method'],
-                'status' => 'pending',
-                'amount' => $plan->price,
-                'reference_no' => $data['payment_reference'] ?? null,
-                'screenshot_path' => $screenshotPath,
-                'notes' => $data['payment_notes'] ?? null,
-            ]);
 
             $plainToken = $this->createPlainToken($owner, $data['device_name'] ?? 'shop-registration');
 
@@ -80,7 +103,7 @@ class ShopRegistrationController extends Controller
                 'shop' => $shop->load('owner'),
                 'owner' => $owner->load('shops'),
                 'subscription' => $subscription->load('plan'),
-                'payment' => $this->transformPayment($payment),
+                'payment' => $paymentPayload,
                 'token_type' => 'Bearer',
                 'access_token' => $plainToken,
             ];
@@ -129,7 +152,9 @@ class ShopRegistrationController extends Controller
             'amount' => $payment->amount,
             'reference_no' => $payment->reference_no,
             'screenshot_file' => $payment->screenshot_path ? basename($payment->screenshot_path) : null,
-            'screenshot_url' => $payment->screenshot_path ? Storage::disk('public')->url($payment->screenshot_path) : null,
+            'screenshot_url' => $payment->screenshot_path
+                ? route('api.shops.subscription.payments.screenshot', ['shop' => $payment->shop_id, 'payment' => $payment->id])
+                : null,
             'notes' => $payment->notes,
         ];
     }

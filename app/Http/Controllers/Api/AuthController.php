@@ -101,37 +101,43 @@ class AuthController extends Controller
     public function resetPassword(ResetPasswordRequest $request): JsonResponse
     {
         $data = $request->validated();
-        $reset = DB::table('password_reset_tokens')->where('email', $data['email'])->first();
 
-        if (! $reset) {
-            return ApiResponse::error('Invalid OTP.', 422);
-        }
+        return DB::transaction(function () use ($data): JsonResponse {
+            $reset = DB::table('password_reset_tokens')
+                ->where('email', $data['email'])
+                ->lockForUpdate()
+                ->first();
 
-        if ($reset->expires_at && now()->parse($reset->expires_at)->isPast()) {
+            if (! $reset) {
+                return ApiResponse::error('Invalid OTP.', 422);
+            }
+
+            if ($reset->expires_at && now()->parse($reset->expires_at)->isPast()) {
+                DB::table('password_reset_tokens')->where('email', $data['email'])->delete();
+
+                return ApiResponse::error('OTP expired.', 422);
+            }
+
+            if ((int) $reset->attempts >= self::PASSWORD_RESET_MAX_ATTEMPTS) {
+                return ApiResponse::error('Too many invalid OTP attempts. Please request a new OTP.', 429);
+            }
+
+            if (! Hash::check($data['otp'], $reset->token)) {
+                DB::table('password_reset_tokens')->where('email', $data['email'])->increment('attempts');
+
+                return ApiResponse::error('Invalid OTP.', 422);
+            }
+
+            $user = User::where('email', $data['email'])->firstOrFail();
+            $user->update([
+                'password' => $data['password'],
+            ]);
+
             DB::table('password_reset_tokens')->where('email', $data['email'])->delete();
+            ApiToken::whereHas('user', fn ($query) => $query->where('email', $data['email']))->delete();
 
-            return ApiResponse::error('OTP expired.', 422);
-        }
-
-        if ((int) $reset->attempts >= self::PASSWORD_RESET_MAX_ATTEMPTS) {
-            return ApiResponse::error('Too many invalid OTP attempts. Please request a new OTP.', 429);
-        }
-
-        if (! Hash::check($data['otp'], $reset->token)) {
-            DB::table('password_reset_tokens')->where('email', $data['email'])->increment('attempts');
-
-            return ApiResponse::error('Invalid OTP.', 422);
-        }
-
-        $user = User::where('email', $data['email'])->firstOrFail();
-        $user->update([
-            'password' => $data['password'],
-        ]);
-
-        DB::table('password_reset_tokens')->where('email', $data['email'])->delete();
-        ApiToken::whereHas('user', fn ($query) => $query->where('email', $data['email']))->delete();
-
-        return ApiResponse::success('Password reset successfully.');
+            return ApiResponse::success('Password reset successfully.');
+        });
     }
 
     public function changePassword(ChangePasswordRequest $request): JsonResponse

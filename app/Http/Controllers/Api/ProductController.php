@@ -20,6 +20,8 @@ use Illuminate\Validation\ValidationException;
 
 class ProductController extends Controller
 {
+    private const MAX_IMPORT_ROWS = 1000;
+
     /**
      * @var list<string>
      */
@@ -41,8 +43,25 @@ class ProductController extends Controller
             return ApiResponse::error('You cannot access this shop.', 403);
         }
 
+        $data = $request->validate([
+            'search' => ['nullable', 'string', 'max:255'],
+            'category_id' => ['nullable', 'integer'],
+        ]);
+
+        $search = isset($data['search']) ? trim((string) $data['search']) : '';
+
+        $query = $shop->products()
+            ->with('category')
+            ->when($search !== '', function ($builder) use ($search): void {
+                $builder->where(function ($subQuery) use ($search): void {
+                    $subQuery->where('name', 'like', '%'.$search.'%')
+                        ->orWhere('sku', 'like', '%'.$search.'%');
+                });
+            })
+            ->when($data['category_id'] ?? null, fn ($builder, $categoryId) => $builder->where('category_id', (int) $categoryId));
+
         return ApiResponse::success('Products fetched.', [
-            'products' => $shop->products()->with('category')->latest()->paginate(20),
+            'products' => $query->latest()->paginate(20),
         ]);
     }
 
@@ -161,11 +180,17 @@ class ProductController extends Controller
         $data = $request->validated();
 
         DB::transaction(function () use ($request, $shop, $product, $data): void {
-            $previousStock = $product->stock_quantity;
-            $previousPurchasePrice = $product->purchase_price;
-            $previousSalePrice = $product->sale_price;
+            /** @var Product $lockedProduct */
+            $lockedProduct = Product::query()
+                ->whereKey($product->id)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-            $product->update([
+            $previousStock = $lockedProduct->stock_quantity;
+            $previousPurchasePrice = $lockedProduct->purchase_price;
+            $previousSalePrice = $lockedProduct->sale_price;
+
+            $lockedProduct->update([
                 'last_stock_quantity' => $previousStock,
                 'last_purchase_price' => $previousPurchasePrice,
                 'last_sale_price' => $previousSalePrice,
@@ -174,7 +199,7 @@ class ProductController extends Controller
                 'sale_price' => $data['sale_price'],
             ]);
 
-            $this->logStockChange($request, $shop, $product->fresh(), [
+            $this->logStockChange($request, $shop, $lockedProduct->fresh(), [
                 'previous_stock_quantity' => $previousStock,
                 'new_stock_quantity' => $data['stock_quantity'],
                 'previous_purchase_price' => $previousPurchasePrice,
@@ -221,17 +246,20 @@ class ProductController extends Controller
         $rows = [$this->csvHeader()];
 
         foreach ($shop->products()->with('category')->orderBy('name')->get() as $product) {
-            $rows[] = [
-                $product->category?->name ?? '',
-                $product->name,
-                $product->sku ?? '',
-                $product->description ?? '',
-                (string) $product->purchase_price,
-                (string) $product->sale_price,
-                (string) $product->stock_quantity,
-                $product->status,
-                '',
-            ];
+            $rows[] = array_map(
+                fn (string $cell) => $this->sanitizeCsvCell($cell),
+                [
+                    $product->category?->name ?? '',
+                    $product->name,
+                    $product->sku ?? '',
+                    $product->description ?? '',
+                    (string) $product->purchase_price,
+                    (string) $product->sale_price,
+                    (string) $product->stock_quantity,
+                    $product->status,
+                    '',
+                ],
+            );
         }
 
         return ApiResponse::success('Products exported.', [
@@ -276,6 +304,9 @@ class ProductController extends Controller
         }
 
         $header = fgetcsv($handle) ?: [];
+        if (isset($header[0])) {
+            $header[0] = preg_replace('/^\xEF\xBB\xBF/', '', (string) $header[0]) ?? (string) $header[0];
+        }
         $normalizedHeader = array_map(fn ($value) => Str::of((string) $value)->trim()->lower()->value(), $header);
 
         if ($normalizedHeader !== self::IMPORT_COLUMNS) {
@@ -289,6 +320,8 @@ class ProductController extends Controller
         $failed = 0;
         $errors = [];
         $rowNumber = 1;
+        $processedRows = 0;
+        $expectedColumns = count(self::IMPORT_COLUMNS);
 
         while (($row = fgetcsv($handle)) !== false) {
             $rowNumber++;
@@ -297,7 +330,27 @@ class ProductController extends Controller
                 continue;
             }
 
-            $rowData = array_combine(self::IMPORT_COLUMNS, array_pad($row, count(self::IMPORT_COLUMNS), ''));
+            if ($processedRows >= self::MAX_IMPORT_ROWS) {
+                $failed++;
+                $errors[] = [
+                    'row' => $rowNumber,
+                    'message' => 'Maximum import limit of '.self::MAX_IMPORT_ROWS.' rows reached; remaining rows were skipped.',
+                ];
+                break;
+            }
+
+            $processedRows++;
+
+            if (count($row) > $expectedColumns) {
+                $failed++;
+                $errors[] = [
+                    'row' => $rowNumber,
+                    'message' => 'Row contains more columns than expected.',
+                ];
+                continue;
+            }
+
+            $rowData = array_combine(self::IMPORT_COLUMNS, array_pad($row, $expectedColumns, ''));
 
             if ($rowData === false) {
                 $failed++;
@@ -345,7 +398,10 @@ class ProductController extends Controller
 
     private function canAccessShop(Request $request, Shop $shop): bool
     {
-        return $shop->users()->whereKey($request->user()->id)->exists();
+        return $shop->users()
+            ->whereKey($request->user()->id)
+            ->wherePivot('status', 'active')
+            ->exists();
     }
 
     private function canAccessProduct(Request $request, Shop $shop, Product $product): bool
@@ -425,6 +481,15 @@ class ProductController extends Controller
         fclose($stream);
 
         return $content;
+    }
+
+    private function sanitizeCsvCell(string $value): string
+    {
+        if ($value !== '' && in_array($value[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+            return "'".$value;
+        }
+
+        return $value;
     }
 
     /**

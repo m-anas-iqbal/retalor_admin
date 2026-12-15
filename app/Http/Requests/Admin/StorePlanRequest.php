@@ -20,9 +20,12 @@ class StorePlanRequest extends FormRequest
             'description' => ['nullable', 'string'],
             'price' => ['required', 'numeric', 'min:0'],
             'duration_days' => ['required', 'integer', 'min:1'],
+            'duration_label' => ['nullable', 'string', 'max:60'],
             'max_shops' => ['required', 'integer', 'min:1'],
             'max_users' => ['required', 'integer', 'min:1'],
             'is_active' => ['nullable', 'boolean'],
+            'is_trial' => ['nullable', 'boolean'],
+            'is_one_time' => ['nullable', 'boolean'],
         ];
     }
 }

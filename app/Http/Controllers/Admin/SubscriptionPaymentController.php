@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class SubscriptionPaymentController extends Controller
 {
@@ -30,25 +31,47 @@ class SubscriptionPaymentController extends Controller
 
     public function approve(Request $request, SubscriptionPayment $subscriptionPayment): RedirectResponse
     {
-        DB::transaction(function () use ($request, $subscriptionPayment): void {
-            $subscriptionPayment->update([
+        $approved = DB::transaction(function () use ($request, $subscriptionPayment): bool {
+            $lockedPayment = SubscriptionPayment::query()
+                ->whereKey($subscriptionPayment->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($lockedPayment->status !== 'pending') {
+                return false;
+            }
+
+            $adminNote = $request->string('admin_note')->toString() ?: null;
+
+            $lockedPayment->update([
                 'status' => 'approved',
-                'admin_note' => $request->string('admin_note')->toString() ?: null,
+                'admin_note' => $adminNote,
                 'reviewed_by_admin_id' => $request->user('admin')->id,
                 'reviewed_at' => now(),
             ]);
 
-            $subscription = $subscriptionPayment->subscription;
-            $startDate = $subscription->starts_at ?? now()->toDateString();
+            $subscription = $lockedPayment->subscription()->with('plan')->lockForUpdate()->firstOrFail();
+            $durationDays = max((int) ($subscription->plan?->duration_days ?? 30), 1);
+            $today = now()->startOfDay();
+            $currentEndsAt = $subscription->ends_at ? $subscription->ends_at->copy()->startOfDay() : null;
+            $baseDate = ($currentEndsAt && $currentEndsAt->gt($today)) ? $currentEndsAt : $today;
 
             $subscription->update([
                 'status' => 'active',
-                'starts_at' => $startDate,
-                'ends_at' => now()->parse($startDate)->addDays($subscription->plan->duration_days)->toDateString(),
+                'starts_at' => ($subscription->starts_at ?? $today)->toDateString(),
+                'ends_at' => $baseDate->copy()->addDays($durationDays)->toDateString(),
                 'subscribed_at' => now(),
-                'notes' => $request->string('admin_note')->toString() ?: $subscription->notes,
+                'notes' => $adminNote ?: $subscription->notes,
             ]);
+
+            return true;
         });
+
+        if (! $approved) {
+            return redirect()
+                ->route('admin.subscription-payments.index')
+                ->withErrors(['payment' => 'Only pending payments can be approved.']);
+        }
 
         return redirect()->route('admin.subscription-payments.index')->with('status', 'Payment approved and subscription activated.');
     }
@@ -59,27 +82,58 @@ class SubscriptionPaymentController extends Controller
             'admin_note' => ['required', 'string', 'max:1000'],
         ]);
 
-        DB::transaction(function () use ($request, $subscriptionPayment): void {
-            $subscriptionPayment->update([
+        $rejected = DB::transaction(function () use ($request, $subscriptionPayment): bool {
+            $lockedPayment = SubscriptionPayment::query()
+                ->whereKey($subscriptionPayment->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($lockedPayment->status !== 'pending') {
+                return false;
+            }
+
+            $adminNote = $request->string('admin_note')->toString();
+
+            $lockedPayment->update([
                 'status' => 'rejected',
-                'admin_note' => $request->string('admin_note')->toString(),
+                'admin_note' => $adminNote,
                 'reviewed_by_admin_id' => $request->user('admin')->id,
                 'reviewed_at' => now(),
             ]);
 
-            $subscriptionPayment->subscription->update([
-                'status' => 'cancelled',
-                'notes' => $request->string('admin_note')->toString(),
-            ]);
+            $subscription = $lockedPayment->subscription()->lockForUpdate()->firstOrFail();
+            $subscriptionUpdates = ['notes' => $adminNote];
+
+            if ($subscription->status !== 'active') {
+                $subscriptionUpdates['status'] = 'cancelled';
+            }
+
+            $subscription->update($subscriptionUpdates);
+
+            return true;
         });
+
+        if (! $rejected) {
+            return redirect()
+                ->route('admin.subscription-payments.index')
+                ->withErrors(['payment' => 'Only pending payments can be rejected.']);
+        }
 
         return redirect()->route('admin.subscription-payments.index')->with('status', 'Payment rejected.');
     }
 
-    public function download(SubscriptionPayment $subscriptionPayment)
+    public function download(SubscriptionPayment $subscriptionPayment): StreamedResponse
     {
         abort_if(! $subscriptionPayment->screenshot_path, 404);
 
-        return Storage::disk('public')->download($subscriptionPayment->screenshot_path);
+        if (Storage::disk('local')->exists($subscriptionPayment->screenshot_path)) {
+            return Storage::disk('local')->download($subscriptionPayment->screenshot_path);
+        }
+
+        if (Storage::disk('public')->exists($subscriptionPayment->screenshot_path)) {
+            return Storage::disk('public')->download($subscriptionPayment->screenshot_path);
+        }
+
+        abort(404);
     }
 }

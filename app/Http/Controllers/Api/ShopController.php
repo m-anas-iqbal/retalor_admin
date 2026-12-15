@@ -23,14 +23,23 @@ class ShopController extends Controller
 
         $shop->update($request->validated());
 
+        $updatedShop = $request->user()
+            ->shops()
+            ->with('owner')
+            ->where('shops.id', $shop->id)
+            ->first() ?? $shop->fresh(['owner']);
+
         return ApiResponse::success('Shop updated successfully.', [
-            'shop' => $shop->fresh(['owner']),
+            'shop' => $updatedShop,
         ]);
     }
 
     private function canAccessShop(Request $request, Shop $shop): bool
     {
-        return $shop->users()->whereKey($request->user()->id)->exists();
+        return $shop->users()
+            ->whereKey($request->user()->id)
+            ->wherePivot('status', 'active')
+            ->exists();
     }
 
     private function canManageShop(Request $request, Shop $shop): bool

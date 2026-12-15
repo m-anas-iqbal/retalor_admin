@@ -1,8 +1,20 @@
 @extends('admin.layouts.app')
 
+@section('title', 'Review Payment — '.config('brand.name'))
+
 @section('content')
+    @php
+        $statusClass = match ($payment->status) {
+            'approved' => 'badge-success',
+            'pending' => 'badge-warning',
+            'rejected' => 'badge-danger',
+            default => 'badge-muted',
+        };
+    @endphp
+
     <div class="topbar">
         <h1 class="title">Review Subscription Payment</h1>
+        <a class="button" href="{{ route('admin.subscription-payments.index') }}">Back</a>
     </div>
 
     <section class="panel">
@@ -21,7 +33,7 @@
             </div>
             <div class="field">
                 <span>Status</span>
-                <strong>{{ ucfirst($payment->status) }}</strong>
+                <div><span class="badge {{ $statusClass }}">{{ ucfirst($payment->status) }}</span></div>
             </div>
             <div class="field">
                 <span>Amount</span>
@@ -33,35 +45,74 @@
             </div>
         </div>
 
-        <label class="field">
+        <label class="field mt-4">
             <span>Shopkeeper Note</span>
-            <textarea rows="4" readonly>{{ $payment->notes }}</textarea>
+            <textarea rows="3" readonly>{{ $payment->notes ?: 'No note provided.' }}</textarea>
         </label>
 
         @if ($payment->screenshot_path)
-            <div class="actions mt-4">
-                <a class="button" href="{{ route('admin.subscription-payments.download', $payment) }}">Download IBFT Screenshot</a>
+            @php($proofUrl = route('admin.subscription-payments.download', $payment))
+            <div class="field mt-4">
+                <span>IBFT Payment Screenshot</span>
+                <div class="proof-preview">
+                    <img
+                        class="proof-thumb"
+                        src="{{ $proofUrl }}"
+                        alt="IBFT payment proof for {{ $payment->shop->name }}"
+                        data-lightbox-src="{{ $proofUrl }}"
+                    >
+                    <div class="grid">
+                        <span class="muted">Click the thumbnail to inspect full size, or download a copy.</span>
+                        <div class="actions" style="justify-content: flex-start;">
+                            <button type="button" class="button" data-lightbox-src="{{ $proofUrl }}">Preview Full Size</button>
+                            <a class="button" href="{{ $proofUrl }}">Download Screenshot</a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="lightbox" data-lightbox hidden role="dialog" aria-modal="true" aria-label="IBFT payment proof preview">
+                <button type="button" class="lightbox-close" data-lightbox-close>Close (Esc)</button>
+                <img src="" alt="Full-size IBFT payment proof">
             </div>
         @endif
 
-        <div class="grid two mt-4">
-            <form method="post" action="{{ route('admin.subscription-payments.approve', $payment) }}">
-                @csrf
-                <label class="field">
-                    <span>Admin Note</span>
-                    <textarea name="admin_note" rows="4">{{ old('admin_note', $payment->admin_note) }}</textarea>
-                </label>
-                <button class="button primary" type="submit">Approve and Activate</button>
-            </form>
+        @if ($payment->status === 'pending')
+            <div class="grid two mt-4">
+                <form class="form" method="post" action="{{ route('admin.subscription-payments.approve', $payment) }}">
+                    @csrf
+                    <label class="field">
+                        <span>Admin Note (Optional)</span>
+                        <textarea name="admin_note" rows="4" class="@error('admin_note') is-invalid @enderror">{{ old('admin_note', $payment->admin_note) }}</textarea>
+                        @error('admin_note')
+                            <span class="field-error">{{ $message }}</span>
+                        @enderror
+                    </label>
+                    <button class="button primary" type="submit" data-loading-text="Approving..." onclick="return confirm('Approve this payment and activate the subscription?')">Approve and Activate</button>
+                </form>
 
-            <form method="post" action="{{ route('admin.subscription-payments.reject', $payment) }}">
-                @csrf
-                <label class="field">
-                    <span>Rejection Reason</span>
-                    <textarea name="admin_note" rows="4" required>{{ old('admin_note', $payment->admin_note) }}</textarea>
-                </label>
-                <button class="button danger" type="submit">Reject Payment</button>
-            </form>
-        </div>
+                <form class="form" method="post" action="{{ route('admin.subscription-payments.reject', $payment) }}">
+                    @csrf
+                    <label class="field">
+                        <span>Rejection Reason</span>
+                        <textarea name="admin_note" rows="4" class="@error('admin_note') is-invalid @enderror" required>{{ old('admin_note', $payment->admin_note) }}</textarea>
+                        @error('admin_note')
+                            <span class="field-error">{{ $message }}</span>
+                        @enderror
+                    </label>
+                    <button class="button danger" type="submit" data-loading-text="Rejecting..." onclick="return confirm('Reject this payment?')">Reject Payment</button>
+                </form>
+            </div>
+        @else
+            <div class="status-banner mt-4">
+                <span class="badge {{ $statusClass }}">{{ ucfirst($payment->status) }}</span>
+                <div>
+                    <strong>This payment has already been {{ $payment->status }}.</strong>
+                    @if ($payment->admin_note)
+                        <div class="muted">Admin note: {{ $payment->admin_note }}</div>
+                    @endif
+                </div>
+            </div>
+        @endif
     </section>
 @endsection

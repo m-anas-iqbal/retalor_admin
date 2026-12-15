@@ -53,7 +53,7 @@ class ShopSubscriptionPaymentApiTest extends TestCase
 
     public function test_shopkeeper_can_submit_ibft_screenshot_payment(): void
     {
-        Storage::fake('public');
+        Storage::fake('local');
 
         $plan = Plan::create([
             'name' => 'IBFT Plan',
@@ -93,6 +93,6 @@ class ShopSubscriptionPaymentApiTest extends TestCase
             'reference_no' => 'IBFT-9988',
         ]);
 
-        Storage::disk('public')->assertExists('subscription-payments/'.$response->json('data.payment.screenshot_file'));
+        Storage::disk('local')->assertExists('subscription-payments/'.$response->json('data.payment.screenshot_file'));
     }
 }

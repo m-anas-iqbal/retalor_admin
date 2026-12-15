@@ -1,43 +1,61 @@
 @extends('admin.layouts.app')
 
+@section('title', 'Payment Reviews — '.config('brand.name'))
+
 @section('content')
     <div class="topbar">
-        <h1 class="title">Subscription Payments</h1>
+        <h1 class="title">Payment Reviews</h1>
     </div>
 
     <section class="panel">
-        <table>
-            <thead>
-                <tr>
-                    <th>Shop</th>
-                    <th>Plan</th>
-                    <th>Method</th>
-                    <th>Status</th>
-                    <th>Amount</th>
-                    <th>Proof</th>
-                    <th class="text-right">Actions</th>
-                </tr>
-            </thead>
-            <tbody>
-                @forelse ($payments as $payment)
+        <div class="table-panel">
+            <table class="data-table">
+                <thead>
                     <tr>
-                        <td>{{ $payment->shop->name }}</td>
-                        <td>{{ $payment->plan->name }}</td>
-                        <td>{{ strtoupper($payment->payment_method) }}</td>
-                        <td>{{ ucfirst($payment->status) }}</td>
-                        <td>PKR {{ number_format((float) $payment->amount, 2) }}</td>
-                        <td>{{ $payment->screenshot_path ? 'Uploaded' : 'N/A' }}</td>
-                        <td>
-                            <div class="actions">
-                                <a class="button" href="{{ route('admin.subscription-payments.edit', $payment) }}">Review</a>
-                            </div>
-                        </td>
+                        <th>Shop</th>
+                        <th>Plan</th>
+                        <th>Method</th>
+                        <th>Status</th>
+                        <th>Amount</th>
+                        <th>Proof</th>
+                        <th class="text-right">Actions</th>
                     </tr>
-                @empty
-                    <tr><td colspan="7" class="muted">No subscription payments found.</td></tr>
-                @endforelse
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @forelse ($payments as $payment)
+                        @php
+                            $statusClass = match ($payment->status) {
+                                'approved' => 'badge-success',
+                                'pending' => 'badge-warning',
+                                'rejected' => 'badge-danger',
+                                default => 'badge-muted',
+                            };
+                        @endphp
+                        <tr>
+                            <td>{{ $payment->shop->name }}</td>
+                            <td>{{ $payment->plan->name }}</td>
+                            <td>{{ strtoupper($payment->payment_method) }}</td>
+                            <td><span class="badge {{ $statusClass }}">{{ ucfirst($payment->status) }}</span></td>
+                            <td>PKR {{ number_format((float) $payment->amount, 2) }}</td>
+                            <td>
+                                <span class="badge {{ $payment->screenshot_path ? 'badge-success' : 'badge-muted' }}">
+                                    {{ $payment->screenshot_path ? 'Uploaded' : 'N/A' }}
+                                </span>
+                            </td>
+                            <td>
+                                <div class="actions">
+                                    <a class="button" href="{{ route('admin.subscription-payments.edit', $payment) }}">
+                                        {{ $payment->status === 'pending' ? 'Review' : 'View' }}
+                                    </a>
+                                </div>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="7" class="muted">No subscription payments found.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
 
         <div class="pagination-wrap">{{ $payments->links() }}</div>
     </section>

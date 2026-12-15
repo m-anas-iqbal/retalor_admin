@@ -130,18 +130,31 @@ class ShopInvestorReportController extends Controller
                 $payoutValue = $payoutData['payout_value'];
                 $payoutAmount = $payoutData['payout_amount'];
 
-                Expense::updateOrCreate(
-                    [
+                $expensePrefix = 'Investor payout #'.$investor->id.':';
+                $description = $expensePrefix.' '.$investor->name;
+                $existingExpense = Expense::query()
+                    ->where('shop_id', $shop->id)
+                    ->where('expense_type_id', $investorExpenseType->id)
+                    ->whereDate('expense_date', $reportDate)
+                    ->where('description', 'like', $expensePrefix.'%')
+                    ->first();
+
+                if ($existingExpense !== null) {
+                    $existingExpense->update([
+                        'user_id' => $request->user()->id,
+                        'amount' => $payoutAmount,
+                        'description' => $description,
+                    ]);
+                } else {
+                    Expense::create([
                         'shop_id' => $shop->id,
                         'expense_type_id' => $investorExpenseType->id,
                         'expense_date' => $reportDate,
-                        'description' => 'Investor payout #'.$investor->id.': '.$investor->name,
-                    ],
-                    [
+                        'description' => $description,
                         'user_id' => $request->user()->id,
                         'amount' => $payoutAmount,
-                    ]
-                );
+                    ]);
+                }
 
                 $record = ShopInvestorDailyEarning::updateOrCreate(
                     [
@@ -165,23 +178,29 @@ class ShopInvestorReportController extends Controller
                     ]
                 );
 
-                $records[] = $record->load(['investor:id,shop_id,name,payout_type,payout_value,status', 'generatedBy:id,name,email']);
+                $records[] = $record;
             }
         });
+
+        $loadedRecords = \Illuminate\Database\Eloquent\Collection::make($records)
+            ->load(['investor:id,shop_id,name,payout_type,payout_value,status', 'generatedBy:id,name,email'])
+            ->all();
 
         return ApiResponse::success('Daily investor report generated.', [
             'report_date' => $reportDate,
             'summary' => [
+                'total_reports' => count($loadedRecords),
                 'total_sales' => $salesTotal,
                 'operating_expenses' => $operatingExpenses,
                 'investor_expenses' => $investorExpenseTotal,
                 'total_expenses' => $totalExpenses,
                 'profit_before_investor_payout' => $profitBeforeInvestor,
+                'total_net_profit' => $netProfit,
                 'net_profit' => $netProfit,
                 'investor_count' => $investors->count(),
                 'total_payout' => $investorExpenseTotal,
             ],
-            'reports' => $records,
+            'reports' => $loadedRecords,
         ], 201);
     }
 
@@ -242,7 +261,10 @@ class ShopInvestorReportController extends Controller
 
     private function canAccessShop(Request $request, Shop $shop): bool
     {
-        return $shop->users()->whereKey($request->user()->id)->exists();
+        return $shop->users()
+            ->whereKey($request->user()->id)
+            ->wherePivot('status', 'active')
+            ->exists();
     }
 
     private function canManageShop(Request $request, Shop $shop): bool

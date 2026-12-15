@@ -16,7 +16,7 @@ class PlanController extends Controller
     public function index(): View
     {
         return view('admin.plans.index', [
-            'plans' => Plan::latest()->paginate(15),
+            'plans' => Plan::withCount('subscriptions')->latest()->paginate(15),
         ]);
     }
 
@@ -29,7 +29,10 @@ class PlanController extends Controller
     {
         $data = $request->validated();
         $data['slug'] = $data['slug'] ?? $this->uniqueSlug($data['name']);
+        $data['duration_label'] = filled($data['duration_label'] ?? null) ? trim((string) $data['duration_label']) : null;
         $data['is_active'] = (bool) ($data['is_active'] ?? false);
+        $data['is_trial'] = (bool) ($data['is_trial'] ?? false);
+        $data['is_one_time'] = (bool) ($data['is_one_time'] ?? false);
 
         Plan::create($data);
 
@@ -45,7 +48,10 @@ class PlanController extends Controller
     {
         $data = $request->validated();
         $data['slug'] = $data['slug'] ?? $this->uniqueSlug($data['name'], $plan);
+        $data['duration_label'] = filled($data['duration_label'] ?? null) ? trim((string) $data['duration_label']) : null;
         $data['is_active'] = (bool) ($data['is_active'] ?? false);
+        $data['is_trial'] = (bool) ($data['is_trial'] ?? false);
+        $data['is_one_time'] = (bool) ($data['is_one_time'] ?? false);
 
         $plan->update($data);
 

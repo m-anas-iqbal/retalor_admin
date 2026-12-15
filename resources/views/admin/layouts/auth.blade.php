@@ -6,6 +6,7 @@
     <title>@yield('title', config('brand.name').' Admin')</title>
     <link rel="icon" href="{{ asset(config('brand.favicon')) }}" type="image/svg+xml">
     <link rel="stylesheet" href="{{ asset('assets/admin/auth.css') }}">
+    <script src="{{ asset('assets/admin/app.js') }}" defer></script>
 </head>
 <body>
     @yield('content')

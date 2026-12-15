@@ -52,16 +52,32 @@ class ExpenseController extends Controller
             return ApiResponse::error('You cannot access this shop.', 403);
         }
 
+        $data = $request->validate([
+            'date_from' => ['nullable', 'date'],
+            'date_to' => ['nullable', 'date', 'after_or_equal:date_from'],
+            'expense_type_id' => ['nullable', 'integer'],
+        ]);
+
         $expenses = $shop->expenses();
+        $filteredExpenses = $this->applyFilters(clone $expenses, $data);
 
         return ApiResponse::success('Expenses fetched.', [
+            'filters' => [
+                'date_from' => $data['date_from'] ?? null,
+                'date_to' => $data['date_to'] ?? null,
+                'expense_type_id' => isset($data['expense_type_id']) ? (int) $data['expense_type_id'] : null,
+            ],
             'summary' => [
                 'today_total' => (float) (clone $expenses)->whereDate('expense_date', today())->sum('amount'),
                 'month_total' => (float) (clone $expenses)->whereYear('expense_date', today()->year)->whereMonth('expense_date', today()->month)->sum('amount'),
                 'overall_total' => (float) (clone $expenses)->sum('amount'),
-                'total_entries' => (clone $expenses)->count(),
+                'filtered_total' => (float) (clone $filteredExpenses)->sum('amount'),
+                'total_entries' => (clone $filteredExpenses)->count(),
             ],
-            'expenses' => $shop->expenses()->with(['type', 'user:id,name,email'])->latest('expense_date')->latest('id')->paginate(20),
+            'expenses' => $this->applyFilters($shop->expenses()->with(['type', 'user:id,name,email']), $data)
+                ->latest('expense_date')
+                ->latest('id')
+                ->paginate(20),
         ]);
     }
 
@@ -90,9 +106,66 @@ class ExpenseController extends Controller
         ], 201);
     }
 
+    public function update(Request $request, Shop $shop, Expense $expense): JsonResponse
+    {
+        if (! $this->canAccessShop($request, $shop)) {
+            return ApiResponse::error('You cannot access this shop.', 403);
+        }
+
+        if ($expense->shop_id !== $shop->id) {
+            return ApiResponse::error('Expense does not belong to this shop.', 404);
+        }
+
+        $data = $request->validate([
+            'expense_type_id' => ['sometimes', 'nullable', 'integer', 'exists:expense_types,id'],
+            'amount' => ['sometimes', 'required', 'numeric', 'min:0.01', 'max:9999999999.99'],
+            'expense_date' => ['sometimes', 'required', 'date'],
+            'description' => ['sometimes', 'nullable', 'string', 'max:255'],
+        ]);
+
+        if (! empty($data['expense_type_id']) && ! $shop->expenseTypes()->whereKey($data['expense_type_id'])->exists()) {
+            return ApiResponse::error('Expense type does not belong to this shop.', 422);
+        }
+
+        $expense->update($data);
+
+        return ApiResponse::success('Expense updated.', [
+            'expense' => $expense->fresh()->load(['type', 'user:id,name,email']),
+        ]);
+    }
+
+    public function destroy(Request $request, Shop $shop, Expense $expense): JsonResponse
+    {
+        if (! $this->canAccessShop($request, $shop)) {
+            return ApiResponse::error('You cannot access this shop.', 403);
+        }
+
+        if ($expense->shop_id !== $shop->id) {
+            return ApiResponse::error('Expense does not belong to this shop.', 404);
+        }
+
+        $expense->delete();
+
+        return ApiResponse::success('Expense deleted.');
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     */
+    private function applyFilters(mixed $query, array $filters): mixed
+    {
+        return $query
+            ->when($filters['date_from'] ?? null, fn ($builder, $dateFrom) => $builder->whereDate('expense_date', '>=', $dateFrom))
+            ->when($filters['date_to'] ?? null, fn ($builder, $dateTo) => $builder->whereDate('expense_date', '<=', $dateTo))
+            ->when($filters['expense_type_id'] ?? null, fn ($builder, $typeId) => $builder->where('expense_type_id', (int) $typeId));
+    }
+
     private function canAccessShop(Request $request, Shop $shop): bool
     {
-        return $shop->users()->whereKey($request->user()->id)->exists();
+        return $shop->users()
+            ->whereKey($request->user()->id)
+            ->wherePivot('status', 'active')
+            ->exists();
     }
 
     private function uniqueTypeSlug(Shop $shop, string $name): string

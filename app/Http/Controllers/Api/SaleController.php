@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\StoreSaleRequest;
+use App\Models\Sale;
 use App\Models\Shop;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
@@ -55,8 +56,8 @@ class SaleController extends Controller
         $sale = $shop->sales()->create([
             'user_id' => $request->user()->id,
             'sale_date' => $data['sale_date'],
-            'start_time' => $data['start_time'],
-            'end_time' => $data['end_time'],
+            'start_time' => $data['start_time'] ?? '09:00',
+            'end_time' => $data['end_time'] ?? '21:00',
             'sales' => $data['sales'],
         ]);
 
@@ -65,9 +66,65 @@ class SaleController extends Controller
         ], 201);
     }
 
+    public function update(Request $request, Shop $shop, Sale $sale): JsonResponse
+    {
+        if (! $this->canAccessShop($request, $shop)) {
+            return ApiResponse::error('You cannot access this shop.', 403);
+        }
+
+        if ($sale->shop_id !== $shop->id) {
+            return ApiResponse::error('Sale does not belong to this shop.', 404);
+        }
+
+        $data = $request->validate([
+            'sale_date' => ['sometimes', 'required', 'date'],
+            'start_time' => ['sometimes', 'nullable', 'date_format:H:i'],
+            'end_time' => ['sometimes', 'nullable', 'date_format:H:i'],
+            'sales' => ['sometimes', 'required', 'numeric', 'min:0.01', 'max:9999999999.99'],
+        ]);
+
+        $startTime = $data['start_time'] ?? substr((string) $sale->start_time, 0, 5);
+        $endTime = $data['end_time'] ?? substr((string) $sale->end_time, 0, 5);
+
+        if ($endTime <= $startTime) {
+            return ApiResponse::error('Validation failed.', 422, [
+                'end_time' => ['The end time field must be a date after start time.'],
+            ]);
+        }
+
+        $sale->update([
+            'sale_date' => $data['sale_date'] ?? $sale->sale_date,
+            'start_time' => $startTime,
+            'end_time' => $endTime,
+            'sales' => $data['sales'] ?? $sale->sales,
+        ]);
+
+        return ApiResponse::success('Sale updated.', [
+            'sale' => $sale->fresh()->load('user:id,name,email'),
+        ]);
+    }
+
+    public function destroy(Request $request, Shop $shop, Sale $sale): JsonResponse
+    {
+        if (! $this->canAccessShop($request, $shop)) {
+            return ApiResponse::error('You cannot access this shop.', 403);
+        }
+
+        if ($sale->shop_id !== $shop->id) {
+            return ApiResponse::error('Sale does not belong to this shop.', 404);
+        }
+
+        $sale->delete();
+
+        return ApiResponse::success('Sale deleted.');
+    }
+
     private function canAccessShop(Request $request, Shop $shop): bool
     {
-        return $shop->users()->whereKey($request->user()->id)->exists();
+        return $shop->users()
+            ->whereKey($request->user()->id)
+            ->wherePivot('status', 'active')
+            ->exists();
     }
 
     /**

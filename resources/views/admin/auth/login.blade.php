@@ -11,15 +11,15 @@
         <div class="auth-heading">
             <span>Shop Management</span>
             <h1>Admin Login</h1>
-            <p>Sign in to manage shop users, admin accounts, and API access.</p>
+            <p>Sign in to manage shopkeepers, plans, subscriptions, and payment reviews.</p>
         </div>
 
         @if (session('status'))
-            <div class="notice ok">{{ session('status') }}</div>
+            <div class="notice ok" role="status">{{ session('status') }}</div>
         @endif
 
         @if ($errors->any())
-            <div class="notice error">{{ $errors->first() }}</div>
+            <div class="notice error" role="alert">{{ $errors->first() }}</div>
         @endif
 
         <form method="post" action="{{ route('admin.login.store') }}">
@@ -30,7 +30,10 @@
             </label>
             <label>
                 Password
-                <input type="password" name="password" placeholder="Enter password" required>
+                <div class="password-field">
+                    <input type="password" name="password" placeholder="Enter password" required>
+                    <button type="button" class="password-toggle" data-password-toggle aria-label="Toggle password visibility" aria-pressed="false">Show</button>
+                </div>
             </label>
             <div class="auth-row">
                 <label class="check-label">
@@ -38,9 +41,7 @@
                 </label>
                 <a href="{{ route('admin.password.forgot') }}">Forgot password?</a>
             </div>
-            <button class="auth-button" type="submit">Sign in</button>
+            <button class="auth-button" type="submit" data-loading-text="Signing in...">Sign in</button>
         </form>
-
-        <p class="hint">Default admin: admin@example.com / password</p>
     </section>
 @endsection

@@ -147,8 +147,54 @@ input:focus {
     box-shadow: 0 12px 24px rgba(4, 120, 87, 0.22);
 }
 
-.auth-button:hover {
+.auth-button:hover:not(:disabled) {
     filter: brightness(1.04);
+}
+
+.auth-button:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+}
+
+a:focus-visible,
+button:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+}
+
+.password-field {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.password-field input {
+    padding-right: 68px;
+}
+
+.password-toggle {
+    position: absolute;
+    right: 8px;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 5px 8px;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.password-toggle:hover {
+    color: var(--text);
+    background: #f1f5f9;
+}
+
+.field-error {
+    color: #b42318;
+    font-size: 12px;
+    font-weight: 600;
 }
 
 .notice,

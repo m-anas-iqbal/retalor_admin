@@ -15,7 +15,7 @@
         </div>
 
         @if (session('status'))
-            <div class="notice ok">{{ session('status') }}</div>
+            <div class="notice ok" role="status">{{ session('status') }}</div>
         @endif
 
         @if (session('otp'))
@@ -23,7 +23,7 @@
         @endif
 
         @if ($errors->any())
-            <div class="notice error">{{ $errors->first() }}</div>
+            <div class="notice error" role="alert">{{ $errors->first() }}</div>
         @endif
 
         <form method="post" action="{{ route('admin.password.update') }}">
@@ -38,13 +38,19 @@
             </label>
             <label>
                 New password
-                <input type="password" name="password" placeholder="New password" required>
+                <div class="password-field">
+                    <input type="password" name="password" placeholder="New password" required>
+                    <button type="button" class="password-toggle" data-password-toggle aria-label="Toggle password visibility" aria-pressed="false">Show</button>
+                </div>
             </label>
             <label>
                 Confirm new password
-                <input type="password" name="password_confirmation" placeholder="Confirm new password" required>
+                <div class="password-field">
+                    <input type="password" name="password_confirmation" placeholder="Confirm new password" required>
+                    <button type="button" class="password-toggle" data-password-toggle aria-label="Toggle password visibility" aria-pressed="false">Show</button>
+                </div>
             </label>
-            <button class="auth-button" type="submit">Reset Password</button>
+            <button class="auth-button" type="submit" data-loading-text="Resetting...">Reset Password</button>
         </form>
 
         <p class="auth-footer"><a href="{{ route('admin.password.forgot') }}">Request another OTP</a></p>
