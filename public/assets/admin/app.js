@@ -127,4 +127,32 @@
             });
         }
     }
+
+    // 7. Dynamic Global Category filtering by selected Shop Type
+    const catalogShopTypeSelect = document.querySelector('[data-catalog-shop-type]');
+    const catalogCategorySelect = document.querySelector('[data-catalog-category]');
+    if (catalogShopTypeSelect && catalogCategorySelect) {
+        const allOptions = Array.from(catalogCategorySelect.querySelectorAll('option[data-shop-type]'));
+
+        const syncCategories = () => {
+            const selectedType = catalogShopTypeSelect.value;
+            let currentValid = catalogCategorySelect.value === '';
+
+            allOptions.forEach((opt) => {
+                const matches = !selectedType || opt.getAttribute('data-shop-type') === selectedType;
+                opt.hidden = !matches;
+                opt.disabled = !matches;
+                if (matches && opt.value === catalogCategorySelect.value) {
+                    currentValid = true;
+                }
+            });
+
+            if (!currentValid) {
+                catalogCategorySelect.value = '';
+            }
+        };
+
+        catalogShopTypeSelect.addEventListener('change', syncCategories);
+        syncCategories();
+    }
 })();

@@ -1,0 +1,85 @@
+@extends('admin.layouts.app')
+
+@section('title', 'Global Categories — '.config('brand.name'))
+
+@section('content')
+    <div class="topbar">
+        <div>
+            <h1 class="title">Global Categories</h1>
+            <p class="muted" style="margin: 4px 0 0;">Starter categories grouped by shop type for automatic shop onboarding.</p>
+        </div>
+        <a class="button primary" href="{{ route('admin.global-catalog.categories.create') }}">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+            <span>Add Category</span>
+        </a>
+    </div>
+
+    <section class="panel">
+        <form class="filter-bar" method="get" action="{{ route('admin.global-catalog.categories.index') }}">
+            <label class="field">
+                <span>Filter by Shop Type</span>
+                <select name="shop_type_id">
+                    <option value="">All Shop Types</option>
+                    @foreach ($shopTypes as $shopType)
+                        <option value="{{ $shopType->id }}" @selected((string) ($selectedShopTypeId ?? '') === (string) $shopType->id)>
+                            {{ $shopType->name }}
+                        </option>
+                    @endforeach
+                </select>
+            </label>
+            <button class="button primary" type="submit">
+                <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
+                <span>Filter</span>
+            </button>
+            @if (! empty($selectedShopTypeId))
+                <a class="button" href="{{ route('admin.global-catalog.categories.index') }}">Show All</a>
+            @endif
+        </form>
+
+        <div class="table-panel">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Category</th>
+                        <th>Shop Type</th>
+                        <th>Products</th>
+                        <th class="text-right">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse ($categories as $category)
+                        @php
+                            $productCount = (int) ($category->global_products_count ?? 0);
+                        @endphp
+                        <tr>
+                            <td>
+                                <strong>{{ $category->name }}</strong>
+                                <div class="muted">{{ $category->slug }}</div>
+                            </td>
+                            <td><span class="badge badge-muted">{{ $category->shopType?->name ?? '-' }}</span></td>
+                            <td>{{ $productCount }} {{ $productCount === 1 ? 'product' : 'products' }}</td>
+                            <td>
+                                <div class="actions">
+                                    <form method="post" action="{{ route('admin.global-catalog.categories.destroy', $category) }}">
+                                        @csrf
+                                        @method('delete')
+                                        <button class="button danger" type="submit" data-loading-text="Deleting..." onclick="return confirm('Delete this global category?')">
+                                            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path></svg>
+                                            <span>Delete</span>
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="4" class="muted">No global categories found.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+
+        @if (method_exists($categories, 'links'))
+            <div class="pagination-wrap">{{ $categories->links() }}</div>
+        @endif
+    </section>
+@endsection

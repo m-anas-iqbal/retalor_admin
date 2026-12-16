@@ -35,10 +35,15 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         Route::resource('plans', PlanController::class)->except('show');
         Route::resource('shop-types', ShopTypeController::class)->except('show');
         Route::get('global-catalog', [GlobalCatalogController::class, 'index'])->name('global-catalog.index');
+        Route::get('global-catalog/categories', [GlobalCatalogController::class, 'categoriesIndex'])->name('global-catalog.categories.index');
+        Route::get('global-catalog/categories/create', [GlobalCatalogController::class, 'createCategory'])->name('global-catalog.categories.create');
         Route::post('global-catalog/categories', [GlobalCatalogController::class, 'storeCategory'])->name('global-catalog.categories.store');
         Route::delete('global-catalog/categories/{globalCategory}', [GlobalCatalogController::class, 'destroyCategory'])->name('global-catalog.categories.destroy');
+        Route::get('global-catalog/products', [GlobalCatalogController::class, 'productsIndex'])->name('global-catalog.products.index');
+        Route::get('global-catalog/products/create', [GlobalCatalogController::class, 'createProduct'])->name('global-catalog.products.create');
         Route::post('global-catalog/products', [GlobalCatalogController::class, 'storeProduct'])->name('global-catalog.products.store');
         Route::delete('global-catalog/products/{globalProduct}', [GlobalCatalogController::class, 'destroyProduct'])->name('global-catalog.products.destroy');
+        Route::get('global-catalog/push', [GlobalCatalogController::class, 'pushForm'])->name('global-catalog.push');
         Route::post('global-catalog/push-to-shop', [GlobalCatalogController::class, 'pushToShop'])->name('global-catalog.push-to-shop');
         Route::resource('subscriptions', SubscriptionController::class)->except('show');
         Route::get('subscription-payments', [SubscriptionPaymentController::class, 'index'])->name('subscription-payments.index');

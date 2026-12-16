@@ -17,36 +17,36 @@ class GlobalCatalogController extends Controller
 {
     public function __construct(private readonly CatalogSyncService $catalogSyncService) {}
 
-    public function index(Request $request): View
+    public function index(Request $request): RedirectResponse
+    {
+        return redirect()->route('admin.global-catalog.products.index', $request->query());
+    }
+
+    public function categoriesIndex(Request $request): View
     {
         $shopTypes = ShopType::query()->orderBy('name')->get();
         $selectedShopTypeId = $request->integer('shop_type_id') ?: null;
 
         $categories = GlobalCategory::query()
             ->with('shopType:id,name')
+            ->withCount('globalProducts')
             ->when($selectedShopTypeId, fn ($q) => $q->where('shop_type_id', $selectedShopTypeId))
             ->orderBy('name')
-            ->get();
-
-        $products = GlobalProduct::query()
-            ->with(['shopType:id,name', 'globalCategory:id,name'])
-            ->when($selectedShopTypeId, fn ($q) => $q->where('shop_type_id', $selectedShopTypeId))
-            ->latest('id')
             ->paginate(20)
             ->withQueryString();
 
-        $shops = Shop::query()
-            ->with('owner:id,name')
-            ->orderBy('name')
-            ->get();
-
-        return view('admin.global-catalog.index', compact(
+        return view('admin.global-catalog.categories.index', compact(
             'shopTypes',
             'selectedShopTypeId',
             'categories',
-            'products',
-            'shops',
         ));
+    }
+
+    public function createCategory(): View
+    {
+        $shopTypes = ShopType::query()->orderBy('name')->get();
+
+        return view('admin.global-catalog.categories.create', compact('shopTypes'));
     }
 
     public function storeCategory(Request $request): RedirectResponse
@@ -66,7 +66,7 @@ class GlobalCatalogController extends Controller
         ]);
 
         return redirect()
-            ->route('admin.global-catalog.index', ['shop_type_id' => $data['shop_type_id']])
+            ->route('admin.global-catalog.categories.index', ['shop_type_id' => $data['shop_type_id']])
             ->with('status', 'Global category added.');
     }
 
@@ -76,8 +76,38 @@ class GlobalCatalogController extends Controller
         $globalCategory->delete();
 
         return redirect()
-            ->route('admin.global-catalog.index', ['shop_type_id' => $shopTypeId])
+            ->route('admin.global-catalog.categories.index', ['shop_type_id' => $shopTypeId])
             ->with('status', 'Global category deleted.');
+    }
+
+    public function productsIndex(Request $request): View
+    {
+        $shopTypes = ShopType::query()->orderBy('name')->get();
+        $selectedShopTypeId = $request->integer('shop_type_id') ?: null;
+
+        $products = GlobalProduct::query()
+            ->with(['shopType:id,name', 'globalCategory:id,name'])
+            ->when($selectedShopTypeId, fn ($q) => $q->where('shop_type_id', $selectedShopTypeId))
+            ->latest('id')
+            ->paginate(20)
+            ->withQueryString();
+
+        return view('admin.global-catalog.products.index', compact(
+            'shopTypes',
+            'selectedShopTypeId',
+            'products',
+        ));
+    }
+
+    public function createProduct(): View
+    {
+        $shopTypes = ShopType::query()->orderBy('name')->get();
+        $categories = GlobalCategory::query()
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get(['id', 'shop_type_id', 'name']);
+
+        return view('admin.global-catalog.products.create', compact('shopTypes', 'categories'));
     }
 
     public function storeProduct(Request $request): RedirectResponse
@@ -109,7 +139,7 @@ class GlobalCatalogController extends Controller
         ]);
 
         return redirect()
-            ->route('admin.global-catalog.index', ['shop_type_id' => $data['shop_type_id']])
+            ->route('admin.global-catalog.products.index', ['shop_type_id' => $data['shop_type_id']])
             ->with('status', 'Global product added.');
     }
 
@@ -119,8 +149,23 @@ class GlobalCatalogController extends Controller
         $globalProduct->delete();
 
         return redirect()
-            ->route('admin.global-catalog.index', ['shop_type_id' => $shopTypeId])
+            ->route('admin.global-catalog.products.index', ['shop_type_id' => $shopTypeId])
             ->with('status', 'Global product deleted.');
+    }
+
+    public function pushForm(): View
+    {
+        $shopTypes = ShopType::query()
+            ->withCount(['globalCategories', 'globalProducts'])
+            ->orderBy('name')
+            ->get();
+
+        $shops = Shop::query()
+            ->with(['owner:id,name', 'shopType:id,name'])
+            ->orderBy('name')
+            ->get();
+
+        return view('admin.global-catalog.push', compact('shopTypes', 'shops'));
     }
 
     public function pushToShop(Request $request): RedirectResponse
@@ -145,7 +190,7 @@ class GlobalCatalogController extends Controller
         );
 
         return redirect()
-            ->route('admin.global-catalog.index', ['shop_type_id' => $data['shop_type_id']])
+            ->route('admin.global-catalog.push')
             ->with(
                 'status',
                 "Catalog pushed to {$shop->name}: {$summary['categories_created']} categories added, {$summary['products_created']} products added ({$summary['products_skipped']} skipped).",
