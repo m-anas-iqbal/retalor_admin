@@ -14,6 +14,7 @@ class Shop extends Model
 
     protected $fillable = [
         'owner_user_id',
+        'shop_type_id',
         'name',
         'slug',
         'email',
@@ -29,6 +30,14 @@ class Shop extends Model
     public function owner(): BelongsTo
     {
         return $this->belongsTo(User::class, 'owner_user_id');
+    }
+
+    /**
+     * @return BelongsTo<ShopType, $this>
+     */
+    public function shopType(): BelongsTo
+    {
+        return $this->belongsTo(ShopType::class);
     }
 
     /**

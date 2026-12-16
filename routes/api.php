@@ -1,10 +1,12 @@
 <?php
 
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\CatalogSyncController;
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\DocumentationController;
 use App\Http\Controllers\Api\ExpenseController;
+use App\Http\Controllers\Api\InvestorPortalController;
 use App\Http\Controllers\Api\PlanController;
 use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\SaleController;
@@ -23,6 +25,7 @@ Route::middleware(EnsureApiDocsAccessible::class)->group(function (): void {
 });
 
 Route::get('plans', [PlanController::class, 'index']);
+Route::get('shop-types', [CatalogSyncController::class, 'shopTypes']);
 
 Route::post('register', [AuthController::class, 'register'])->middleware('throttle:5,1');
 Route::post('signup', [AuthController::class, 'register'])->middleware('throttle:5,1');
@@ -38,6 +41,10 @@ Route::middleware('api.token')->group(function (): void {
     Route::post('change-password', [AuthController::class, 'changePassword'])->middleware('throttle:5,1');
     Route::post('new-password', [AuthController::class, 'changePassword'])->middleware('throttle:5,1');
 
+    Route::get('shops', [ShopController::class, 'index']);
+    Route::post('shops', [ShopController::class, 'store'])->middleware('throttle:10,1');
+    Route::get('investor/dashboard', [InvestorPortalController::class, 'dashboard']);
+
     Route::prefix('shops/{shop}')->middleware('shop.member')->group(function (): void {
         Route::get('dashboard', [DashboardController::class, 'show']);
         Route::get('subscription', [ShopSubscriptionController::class, 'show']);
@@ -47,6 +54,8 @@ Route::middleware('api.token')->group(function (): void {
 
         Route::middleware('shop.subscribed')->group(function (): void {
             Route::match(['put', 'patch'], '/', [ShopController::class, 'update']);
+            Route::post('catalog/import-global', [CatalogSyncController::class, 'importGlobal'])->middleware('throttle:10,1');
+            Route::post('catalog/copy-from/{sourceShop}', [CatalogSyncController::class, 'copyFromShop'])->middleware('throttle:10,1');
 
             Route::get('employees', [ShopEmployeeController::class, 'index']);
             Route::post('employees', [ShopEmployeeController::class, 'store'])->middleware('throttle:10,1');

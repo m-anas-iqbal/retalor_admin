@@ -33,6 +33,7 @@ class PlanController extends Controller
         $data['is_active'] = (bool) ($data['is_active'] ?? false);
         $data['is_trial'] = (bool) ($data['is_trial'] ?? false);
         $data['is_one_time'] = (bool) ($data['is_one_time'] ?? false);
+        $data['allow_investor_view'] = (bool) ($data['allow_investor_view'] ?? false);
 
         Plan::create($data);
 
@@ -52,6 +53,7 @@ class PlanController extends Controller
         $data['is_active'] = (bool) ($data['is_active'] ?? false);
         $data['is_trial'] = (bool) ($data['is_trial'] ?? false);
         $data['is_one_time'] = (bool) ($data['is_one_time'] ?? false);
+        $data['allow_investor_view'] = (bool) ($data['allow_investor_view'] ?? false);
 
         $plan->update($data);
 

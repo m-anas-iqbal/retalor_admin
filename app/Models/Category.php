@@ -13,6 +13,7 @@ class Category extends Model
 
     protected $fillable = [
         'shop_id',
+        'global_category_id',
         'name',
         'slug',
         'status',
@@ -24,6 +25,14 @@ class Category extends Model
     public function shop(): BelongsTo
     {
         return $this->belongsTo(Shop::class);
+    }
+
+    /**
+     * @return BelongsTo<GlobalCategory, $this>
+     */
+    public function globalCategory(): BelongsTo
+    {
+        return $this->belongsTo(GlobalCategory::class);
     }
 
     /**

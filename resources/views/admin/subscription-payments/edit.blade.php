@@ -14,7 +14,10 @@
 
     <div class="topbar">
         <h1 class="title">Review Subscription Payment</h1>
-        <a class="button" href="{{ route('admin.subscription-payments.index') }}">Back</a>
+        <a class="button" href="{{ route('admin.subscription-payments.index') }}">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+            <span>Back</span>
+        </a>
     </div>
 
     <section class="panel">
@@ -51,7 +54,9 @@
         </label>
 
         @if ($payment->screenshot_path)
-            @php($proofUrl = route('admin.subscription-payments.download', $payment))
+            @php
+                $proofUrl = route('admin.subscription-payments.download', $payment);
+            @endphp
             <div class="field mt-4">
                 <span>IBFT Payment Screenshot</span>
                 <div class="proof-preview">

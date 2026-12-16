@@ -22,6 +22,8 @@ class DatabaseSeeder extends Seeder
             'password' => 'password',
         ]);
 
+        $this->call(ShopTypeCatalogSeeder::class);
+
         if (config('retalors.demo_data_seed')) {
             $this->call(DemoDataSeeder::class);
         }

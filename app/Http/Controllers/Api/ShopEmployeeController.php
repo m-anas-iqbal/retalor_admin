@@ -7,14 +7,16 @@ use App\Http\Requests\Api\StoreShopEmployeeRequest;
 use App\Http\Requests\Api\UpdateShopEmployeeRequest;
 use App\Models\Shop;
 use App\Models\User;
+use App\Services\PlanLimitService;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 
 class ShopEmployeeController extends Controller
 {
+    public function __construct(private readonly PlanLimitService $planLimitService) {}
+
     public function index(Request $request, Shop $shop): JsonResponse
     {
         if (! $this->canAccessShop($request, $shop)) {
@@ -22,7 +24,8 @@ class ShopEmployeeController extends Controller
         }
 
         $employees = $shop->users()->latest('shop_user.id')->get();
-        $seatLimit = $this->seatLimit($shop);
+        $quota = $this->planLimitService->userQuota($shop);
+        $seatLimit = $quota['max_users'];
 
         return ApiResponse::success('Employees fetched.', [
             'employees' => $employees->map(fn (User $employee) => $this->transformEmployee($employee, $shop))->values(),
@@ -30,7 +33,7 @@ class ShopEmployeeController extends Controller
                 'total_users' => $employees->count(),
                 'active_users' => $employees->where('pivot.status', 'active')->count(),
                 'seat_limit' => $seatLimit,
-                'seats_remaining' => $seatLimit === null ? null : max($seatLimit - $employees->count(), 0),
+                'seats_remaining' => $quota['remaining_users'],
             ],
         ]);
     }
@@ -42,16 +45,19 @@ class ShopEmployeeController extends Controller
         }
 
         $data = $request->validated();
-        $seatLimit = $this->seatLimit($shop);
-        $currentUsers = $shop->users()->count();
-
-        if ($seatLimit !== null && $currentUsers >= $seatLimit) {
-            return ApiResponse::error('Your plan user limit has been reached.', 422, [
-                'seat_limit' => $seatLimit,
-            ]);
-        }
 
         $employee = DB::transaction(function () use ($shop, $data): User {
+            $quota = $this->planLimitService->userQuota($shop);
+
+            if ($quota['max_users'] !== null && $quota['used_users'] >= $quota['max_users']) {
+                abort(response()->json(
+                    ApiResponse::error('Your plan user limit has been reached.', 422, [
+                        'seat_limit' => $quota['max_users'],
+                    ])->getData(true),
+                    422,
+                ));
+            }
+
             $employee = User::where('email', $data['email'])->first();
 
             if ($employee !== null && $shop->users()->whereKey($employee->id)->exists()) {
@@ -127,7 +133,10 @@ class ShopEmployeeController extends Controller
 
     private function canAccessShop(Request $request, Shop $shop): bool
     {
-        return $shop->users()->whereKey($request->user()->id)->exists();
+        return $shop->users()
+            ->whereKey($request->user()->id)
+            ->wherePivot('status', 'active')
+            ->exists();
     }
 
     private function canManageEmployees(Request $request, Shop $shop): bool
@@ -135,17 +144,9 @@ class ShopEmployeeController extends Controller
         return (int) $request->user()->id === (int) $shop->owner_user_id;
     }
 
-    private function seatLimit(Shop $shop): ?int
-    {
-        $subscription = $shop->subscriptions()->with('plan')->latest('id')->first();
-
-        return $subscription?->plan?->max_users;
-    }
-
     private function transformEmployee(User $employee, Shop $shop): array
     {
-        $shopMembership = $employee->shops->firstWhere('id', $shop->id);
-        $pivot = $shopMembership?->pivot;
+        $pivot = $employee->pivot ?? $employee->shops->firstWhere('id', $shop->id)?->pivot;
 
         return [
             'id' => $employee->id,

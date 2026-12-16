@@ -23,6 +23,8 @@ class StorePlanRequest extends FormRequest
             'duration_label' => ['nullable', 'string', 'max:60'],
             'max_shops' => ['required', 'integer', 'min:1'],
             'max_users' => ['required', 'integer', 'min:1'],
+            'max_investors' => ['nullable', 'integer', 'min:0', 'max:1000'],
+            'allow_investor_view' => ['nullable', 'boolean'],
             'is_active' => ['nullable', 'boolean'],
             'is_trial' => ['nullable', 'boolean'],
             'is_one_time' => ['nullable', 'boolean'],

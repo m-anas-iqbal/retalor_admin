@@ -9,6 +9,7 @@ use App\Models\Plan;
 use App\Models\Shop;
 use App\Models\Subscription;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Carbon;
 use Illuminate\View\View;
 
 class SubscriptionController extends Controller
@@ -70,7 +71,17 @@ class SubscriptionController extends Controller
     {
         $plan = Plan::findOrFail($data['plan_id']);
 
+        $startsAt = ! empty($data['starts_at'])
+            ? Carbon::parse($data['starts_at'])
+            : now();
+
+        $endsAt = ! empty($data['ends_at'])
+            ? Carbon::parse($data['ends_at'])
+            : $startsAt->copy()->addDays($plan->duration_days);
+
         $data['price'] = $data['price'] ?? $plan->price;
+        $data['starts_at'] = $startsAt->toDateString();
+        $data['ends_at'] = $endsAt->toDateString();
         $data['subscribed_at'] = $data['subscribed_at'] ?? now();
 
         return $data;

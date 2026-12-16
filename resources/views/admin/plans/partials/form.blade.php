@@ -62,23 +62,32 @@
         @enderror
     </label>
 
-    <div class="grid two">
-        <label class="field">
-            <span>Max Shops</span>
-            <input name="max_shops" type="number" min="1" value="{{ old('max_shops', $plan?->max_shops ?? 1) }}" class="@error('max_shops') is-invalid @enderror" @error('max_shops') aria-invalid="true" @enderror required>
-            @error('max_shops')
-                <span class="field-error">{{ $message }}</span>
-            @enderror
-        </label>
+    <label class="field">
+        <span>Max Shops</span>
+        <input name="max_shops" type="number" min="1" value="{{ old('max_shops', $plan?->max_shops ?? 1) }}" class="@error('max_shops') is-invalid @enderror" @error('max_shops') aria-invalid="true" @enderror required>
+        @error('max_shops')
+            <span class="field-error">{{ $message }}</span>
+        @enderror
+    </label>
+</div>
 
-        <label class="field">
-            <span>Max Users</span>
-            <input name="max_users" type="number" min="1" value="{{ old('max_users', $plan?->max_users ?? 1) }}" class="@error('max_users') is-invalid @enderror" @error('max_users') aria-invalid="true" @enderror required>
-            @error('max_users')
-                <span class="field-error">{{ $message }}</span>
-            @enderror
-        </label>
-    </div>
+<div class="grid two">
+    <label class="field">
+        <span>Max Users (Per Shop)</span>
+        <input name="max_users" type="number" min="1" value="{{ old('max_users', $plan?->max_users ?? 1) }}" class="@error('max_users') is-invalid @enderror" @error('max_users') aria-invalid="true" @enderror required>
+        @error('max_users')
+            <span class="field-error">{{ $message }}</span>
+        @enderror
+    </label>
+
+    <label class="field">
+        <span>Max Investors (Per Shop)</span>
+        <input name="max_investors" type="number" min="0" value="{{ old('max_investors', $plan?->max_investors ?? 0) }}" class="@error('max_investors') is-invalid @enderror" @error('max_investors') aria-invalid="true" @enderror required>
+        <span class="muted">0 = Investors disabled on this plan</span>
+        @error('max_investors')
+            <span class="field-error">{{ $message }}</span>
+        @enderror
+    </label>
 </div>
 
 <div class="grid two">
@@ -100,6 +109,15 @@
         </div>
     </label>
 </div>
+
+<label class="checkbox-card">
+    <input type="hidden" name="allow_investor_view" value="0">
+    <input name="allow_investor_view" type="checkbox" value="1" @checked(old('allow_investor_view', $plan?->allow_investor_view ?? false))>
+    <div>
+        <strong>Allow Investor View</strong>
+        <small>Investors can log in to view their own read-only earnings &amp; reports.</small>
+    </div>
+</label>
 
 <label class="checkbox">
     <input name="is_active" type="checkbox" value="1" @checked(old('is_active', $plan?->is_active ?? true))>

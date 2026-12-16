@@ -14,6 +14,8 @@ class Product extends Model
     protected $fillable = [
         'shop_id',
         'category_id',
+        'global_product_id',
+        'source_product_id',
         'name',
         'slug',
         'sku',
@@ -53,6 +55,22 @@ class Product extends Model
     public function category(): BelongsTo
     {
         return $this->belongsTo(Category::class);
+    }
+
+    /**
+     * @return BelongsTo<GlobalProduct, $this>
+     */
+    public function globalProduct(): BelongsTo
+    {
+        return $this->belongsTo(GlobalProduct::class);
+    }
+
+    /**
+     * @return BelongsTo<Product, $this>
+     */
+    public function sourceProduct(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'source_product_id');
     }
 
     /**

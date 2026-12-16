@@ -10,9 +10,18 @@
             <p class="dashboard-copy">Monitor shops, active subscriptions, pending IBFT payment reviews, and shopkeeper accounts.</p>
         </div>
         <div class="hero-actions">
-            <a class="button primary" href="{{ route('admin.subscription-payments.index') }}">Review Payments</a>
-            <a class="button" href="{{ route('admin.api-users.create') }}">Add Shopkeeper</a>
-            <a class="button" href="{{ route('admin.subscriptions.create') }}">Add Subscription</a>
+            <a class="button primary" href="{{ route('admin.subscription-payments.index') }}">
+                <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
+                <span>Review Payments</span>
+            </a>
+            <a class="button" href="{{ route('admin.api-users.create') }}">
+                <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                <span>Add Shopkeeper</span>
+            </a>
+            <a class="button" href="{{ route('admin.subscriptions.create') }}">
+                <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                <span>Add Subscription</span>
+            </a>
         </div>
     </section>
 

@@ -10,6 +10,7 @@ use App\Models\Shop;
 use App\Models\Subscription;
 use App\Models\SubscriptionPayment;
 use App\Models\User;
+use App\Services\CatalogSyncService;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
@@ -18,6 +19,8 @@ use Illuminate\Support\Str;
 
 class ShopRegistrationController extends Controller
 {
+    public function __construct(private readonly CatalogSyncService $catalogSyncService) {}
+
     public function store(RegisterShopRequest $request): JsonResponse
     {
         $data = $request->validated();
@@ -31,8 +34,10 @@ class ShopRegistrationController extends Controller
             ]);
 
             $shopName = $data['shop']['name'];
+            $shopTypeId = $data['shop']['shop_type_id'] ?? $data['shop_type_id'] ?? null;
             $shop = Shop::create([
                 'owner_user_id' => $owner->id,
+                'shop_type_id' => $shopTypeId !== null ? (int) $shopTypeId : null,
                 'name' => $shopName,
                 'slug' => $data['shop']['slug'] ?? $this->uniqueSlug($shopName),
                 'email' => $data['shop']['email'] ?? null,
@@ -46,6 +51,11 @@ class ShopRegistrationController extends Controller
                 'role' => 'owner',
                 'status' => 'active',
             ]);
+
+            $catalogImport = null;
+            if ($shopTypeId !== null && (bool) ($data['import_starter_catalog'] ?? true)) {
+                $catalogImport = $this->catalogSyncService->importGlobalCatalogForShop($shop, (int) $shopTypeId);
+            }
 
             $isFreeOrTrial = $plan->is_trial || (float) $plan->price <= 0;
 
@@ -104,6 +114,7 @@ class ShopRegistrationController extends Controller
                 'owner' => $owner->load('shops'),
                 'subscription' => $subscription->load('plan'),
                 'payment' => $paymentPayload,
+                'catalog_import' => $catalogImport,
                 'token_type' => 'Bearer',
                 'access_token' => $plainToken,
             ];

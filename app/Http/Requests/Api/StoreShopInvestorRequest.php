@@ -20,6 +20,7 @@ class StoreShopInvestorRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:255'],
             'email' => ['nullable', 'email', 'max:255'],
+            'password' => ['nullable', 'string', 'min:8'],
             'user_id' => ['nullable', 'exists:users,id'],
             'payout_type' => ['required', Rule::in(['percentage', 'fixed_amount'])],
             'payout_value' => [

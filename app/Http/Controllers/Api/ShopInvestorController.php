@@ -7,20 +7,34 @@ use App\Http\Requests\Api\StoreShopInvestorRequest;
 use App\Http\Requests\Api\UpdateShopInvestorRequest;
 use App\Models\Shop;
 use App\Models\ShopInvestor;
+use App\Models\User;
+use App\Services\PlanLimitService;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class ShopInvestorController extends Controller
 {
+    public function __construct(private readonly PlanLimitService $planLimitService) {}
+
     public function index(Request $request, Shop $shop): JsonResponse
     {
         if (! $this->canAccessShop($request, $shop)) {
             return ApiResponse::error('You cannot access this shop.', 403);
         }
 
+        $investors = $shop->investors()->with('user:id,name,email')->latest('id')->get();
+        $quota = $this->planLimitService->investorQuota($shop);
+
         return ApiResponse::success('Investors fetched.', [
-            'investors' => $shop->investors()->latest('id')->get(),
+            'investors' => $investors,
+            'summary' => [
+                'total_investors' => $quota['used_investors'],
+                'investor_limit' => $quota['max_investors'],
+                'investors_remaining' => $quota['remaining_investors'],
+                'allow_investor_view' => $quota['allow_investor_view'],
+            ],
         ]);
     }
 
@@ -30,10 +44,41 @@ class ShopInvestorController extends Controller
             return ApiResponse::error('Only the shop owner can manage investors.', 403);
         }
 
-        $investor = $shop->investors()->create($request->validated());
+        $quota = $this->planLimitService->investorQuota($shop);
+
+        if ($quota['max_investors'] === 0) {
+            return ApiResponse::error('Investors are not enabled on your current plan. Upgrade to add investors.', 422);
+        }
+
+        if ($quota['max_investors'] !== null && $quota['used_investors'] >= $quota['max_investors']) {
+            return ApiResponse::error("Your plan investor limit ({$quota['max_investors']}) has been reached.", 422);
+        }
+
+        $data = $request->validated();
+
+        $investor = DB::transaction(function () use ($shop, $data): ShopInvestor {
+            $password = $data['password'] ?? null;
+            unset($data['password']);
+
+            if (empty($data['user_id']) && ! empty($data['email']) && ! empty($password)) {
+                $linkedUser = User::where('email', $data['email'])->first();
+
+                if ($linkedUser === null) {
+                    $linkedUser = User::create([
+                        'name' => $data['name'],
+                        'email' => $data['email'],
+                        'password' => $password,
+                    ]);
+                }
+
+                $data['user_id'] = $linkedUser->id;
+            }
+
+            return $shop->investors()->create($data);
+        });
 
         return ApiResponse::success('Investor added.', [
-            'investor' => $investor,
+            'investor' => $investor->load('user:id,name,email'),
         ], 201);
     }
 
@@ -50,7 +95,7 @@ class ShopInvestorController extends Controller
         $investor->update($request->validated());
 
         return ApiResponse::success('Investor updated.', [
-            'investor' => $investor->fresh(),
+            'investor' => $investor->fresh()->load('user:id,name,email'),
         ]);
     }
 
@@ -71,7 +116,10 @@ class ShopInvestorController extends Controller
 
     private function canAccessShop(Request $request, Shop $shop): bool
     {
-        return $shop->users()->whereKey($request->user()->id)->exists();
+        return $shop->users()
+            ->whereKey($request->user()->id)
+            ->wherePivot('status', 'active')
+            ->exists();
     }
 
     private function canManageShop(Request $request, Shop $shop): bool
