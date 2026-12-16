@@ -250,14 +250,17 @@
                         </thead>
                         <tbody>
                             @forelse ($plansDist as $planItem)
+                                @php
+                                    $planPrice = (float) data_get($planItem, 'price', 0);
+                                @endphp
                                 <tr>
-                                    <td><strong>{{ $planItem->name }}</strong></td>
-                                    <td>{{ (int) ($planItem->subscriptions_count ?? 0) }}</td>
+                                    <td><strong>{{ data_get($planItem, 'name', '-') }}</strong></td>
+                                    <td>{{ (int) data_get($planItem, 'subscriptions_count', 0) }}</td>
                                     <td class="text-right">
-                                        @if ((float) $planItem->price <= 0)
+                                        @if ($planPrice <= 0)
                                             <span class="badge badge-success">Free</span>
                                         @else
-                                            PKR {{ number_format((float) $planItem->price, 0) }}
+                                            PKR {{ number_format($planPrice, 0) }}
                                         @endif
                                     </td>
                                 </tr>
