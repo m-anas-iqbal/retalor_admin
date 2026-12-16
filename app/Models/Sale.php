@@ -14,6 +14,8 @@ class Sale extends Model
         'shop_id',
         'user_id',
         'sale_date',
+        'start_date',
+        'end_date',
         'start_time',
         'end_time',
         'sales',
@@ -23,6 +25,8 @@ class Sale extends Model
     {
         return [
             'sale_date' => 'date',
+            'start_date' => 'date',
+            'end_date' => 'date',
             'sales' => 'decimal:2',
         ];
     }

@@ -56,6 +56,8 @@ class SaleController extends Controller
         $sale = $shop->sales()->create([
             'user_id' => $request->user()->id,
             'sale_date' => $data['sale_date'],
+            'start_date' => $data['start_date'] ?? $data['sale_date'],
+            'end_date' => $data['end_date'] ?? ($data['start_date'] ?? $data['sale_date']),
             'start_time' => $data['start_time'] ?? '09:00',
             'end_time' => $data['end_time'] ?? '21:00',
             'sales' => $data['sales'],
@@ -78,22 +80,40 @@ class SaleController extends Controller
 
         $data = $request->validate([
             'sale_date' => ['sometimes', 'required', 'date'],
+            'start_date' => ['sometimes', 'nullable', 'date'],
+            'end_date' => ['sometimes', 'nullable', 'date'],
             'start_time' => ['sometimes', 'nullable', 'date_format:H:i'],
             'end_time' => ['sometimes', 'nullable', 'date_format:H:i'],
             'sales' => ['sometimes', 'required', 'numeric', 'min:0.01', 'max:9999999999.99'],
         ]);
 
+        $startDate = $data['start_date']
+            ?? $data['sale_date']
+            ?? $sale->start_date?->toDateString()
+            ?? $sale->sale_date?->toDateString();
+        $endDate = $data['end_date']
+            ?? $sale->end_date?->toDateString()
+            ?? $startDate;
+
+        if ($endDate < $startDate) {
+            return ApiResponse::error('Validation failed.', 422, [
+                'end_date' => ['The end date field must be a date after or equal to start date.'],
+            ]);
+        }
+
         $startTime = $data['start_time'] ?? substr((string) $sale->start_time, 0, 5);
         $endTime = $data['end_time'] ?? substr((string) $sale->end_time, 0, 5);
 
-        if ($endTime <= $startTime) {
+        if ($startDate === $endDate && $endTime <= $startTime) {
             return ApiResponse::error('Validation failed.', 422, [
                 'end_time' => ['The end time field must be a date after start time.'],
             ]);
         }
 
         $sale->update([
-            'sale_date' => $data['sale_date'] ?? $sale->sale_date,
+            'sale_date' => $data['sale_date'] ?? $startDate,
+            'start_date' => $startDate,
+            'end_date' => $endDate,
             'start_time' => $startTime,
             'end_time' => $endTime,
             'sales' => $data['sales'] ?? $sale->sales,

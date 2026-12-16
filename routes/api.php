@@ -3,12 +3,14 @@
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CatalogSyncController;
 use App\Http\Controllers\Api\CategoryController;
+use App\Http\Controllers\Api\CustomerController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\DocumentationController;
 use App\Http\Controllers\Api\ExpenseController;
 use App\Http\Controllers\Api\InvestorPortalController;
 use App\Http\Controllers\Api\PlanController;
 use App\Http\Controllers\Api\ProductController;
+use App\Http\Controllers\Api\PurchaseController;
 use App\Http\Controllers\Api\SaleController;
 use App\Http\Controllers\Api\ShopController;
 use App\Http\Controllers\Api\ShopEmployeeController;
@@ -16,6 +18,8 @@ use App\Http\Controllers\Api\ShopInvestorController;
 use App\Http\Controllers\Api\ShopInvestorReportController;
 use App\Http\Controllers\Api\ShopRegistrationController;
 use App\Http\Controllers\Api\ShopSubscriptionController;
+use App\Http\Controllers\Api\StockAuditController;
+use App\Http\Controllers\Api\SupplierController;
 use App\Http\Middleware\EnsureApiDocsAccessible;
 use Illuminate\Support\Facades\Route;
 
@@ -82,6 +86,27 @@ Route::middleware('api.token')->group(function (): void {
                 Route::match(['put', 'patch'], 'sales/{sale}', [SaleController::class, 'update'])->middleware('throttle:15,1');
                 Route::delete('sales/{sale}', [SaleController::class, 'destroy'])->middleware('throttle:10,1');
 
+                Route::get('purchases', [PurchaseController::class, 'index']);
+                Route::post('purchases', [PurchaseController::class, 'store'])->middleware('throttle:15,1');
+                Route::match(['put', 'patch'], 'purchases/{purchase}', [PurchaseController::class, 'update'])->middleware('throttle:15,1');
+                Route::delete('purchases/{purchase}', [PurchaseController::class, 'destroy'])->middleware('throttle:10,1');
+                Route::get('purchases/{purchase}/slip', [PurchaseController::class, 'downloadSlip'])
+                    ->name('api.shops.purchases.slip');
+
+                Route::get('suppliers', [SupplierController::class, 'index']);
+                Route::post('suppliers', [SupplierController::class, 'store'])->middleware('throttle:15,1');
+                Route::match(['put', 'patch'], 'suppliers/{supplier}', [SupplierController::class, 'update'])->middleware('throttle:15,1');
+                Route::delete('suppliers/{supplier}', [SupplierController::class, 'destroy'])->middleware('throttle:10,1');
+                Route::get('suppliers/{supplier}/transactions', [SupplierController::class, 'transactions']);
+                Route::post('suppliers/{supplier}/transactions', [SupplierController::class, 'storeTransaction'])->middleware('throttle:15,1');
+
+                Route::get('customers', [CustomerController::class, 'index']);
+                Route::post('customers', [CustomerController::class, 'store'])->middleware('throttle:15,1');
+                Route::match(['put', 'patch'], 'customers/{customer}', [CustomerController::class, 'update'])->middleware('throttle:15,1');
+                Route::delete('customers/{customer}', [CustomerController::class, 'destroy'])->middleware('throttle:10,1');
+                Route::get('customers/{customer}/transactions', [CustomerController::class, 'transactions']);
+                Route::post('customers/{customer}/transactions', [CustomerController::class, 'storeTransaction'])->middleware('throttle:15,1');
+
                 Route::get('products/report', [ProductController::class, 'report']);
                 Route::get('products/export', [ProductController::class, 'export']);
                 Route::get('products/example-csv', [ProductController::class, 'exampleCsv']);
@@ -94,6 +119,13 @@ Route::middleware('api.token')->group(function (): void {
                 Route::match(['put', 'patch'], 'products/{product}', [ProductController::class, 'update']);
                 Route::get('products/{product}', [ProductController::class, 'show']);
                 Route::post('products/{product}/stock', [ProductController::class, 'updateStock']);
+
+                Route::get('stock-audits', [StockAuditController::class, 'index']);
+                Route::post('stock-audits', [StockAuditController::class, 'store'])->middleware('throttle:15,1');
+                Route::get('stock-audits/{stockAudit}', [StockAuditController::class, 'show']);
+                Route::match(['put', 'patch'], 'stock-audits/{stockAudit}', [StockAuditController::class, 'update'])->middleware('throttle:15,1');
+                Route::post('stock-audits/{stockAudit}/finalize', [StockAuditController::class, 'finalize'])->middleware('throttle:10,1');
+                Route::delete('stock-audits/{stockAudit}', [StockAuditController::class, 'destroy'])->middleware('throttle:10,1');
             });
         });
     });

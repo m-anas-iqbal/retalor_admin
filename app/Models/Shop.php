@@ -113,4 +113,36 @@ class Shop extends Model
     {
         return $this->hasMany(ShopInvestor::class);
     }
+
+    /**
+     * @return HasMany<Supplier, $this>
+     */
+    public function suppliers(): HasMany
+    {
+        return $this->hasMany(Supplier::class);
+    }
+
+    /**
+     * @return HasMany<Purchase, $this>
+     */
+    public function purchases(): HasMany
+    {
+        return $this->hasMany(Purchase::class);
+    }
+
+    /**
+     * @return HasMany<Customer, $this>
+     */
+    public function customers(): HasMany
+    {
+        return $this->hasMany(Customer::class);
+    }
+
+    /**
+     * @return HasMany<StockAudit, $this>
+     */
+    public function stockAudits(): HasMany
+    {
+        return $this->hasMany(StockAudit::class);
+    }
 }
