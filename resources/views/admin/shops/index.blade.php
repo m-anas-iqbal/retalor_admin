@@ -39,6 +39,18 @@
             </label>
 
             <label class="field">
+                <span>Plan</span>
+                <select name="plan_id">
+                    <option value="">All Plans</option>
+                    @foreach (($plans ?? collect()) as $planOption)
+                        <option value="{{ $planOption->id }}" @selected((string) ($filters['plan_id'] ?? request('plan_id')) === (string) $planOption->id)>
+                            {{ $planOption->name }}
+                        </option>
+                    @endforeach
+                </select>
+            </label>
+
+            <label class="field">
                 <span>Status</span>
                 <select name="status">
                     <option value="">All Statuses</option>
@@ -48,18 +60,27 @@
                 </select>
             </label>
 
+            <label class="field field-sm">
+                <span>Per Page</span>
+                <select name="per_page" data-no-select2>
+                    @foreach ([10, 25, 50, 100] as $size)
+                        <option value="{{ $size }}" @selected((int) ($filters['per_page'] ?? request('per_page', 25)) === $size)>{{ $size }}</option>
+                    @endforeach
+                </select>
+            </label>
+
             <button class="button primary" type="submit">
                 <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
                 <span>Filter</span>
             </button>
 
-            @if (! empty($filters['search'] ?? request('search')) || ! empty($filters['shop_type_id'] ?? request('shop_type_id')) || ! empty($filters['status'] ?? request('status')))
+            @if (! empty($filters['search'] ?? request('search')) || ! empty($filters['shop_type_id'] ?? request('shop_type_id')) || ! empty($filters['plan_id'] ?? request('plan_id')) || ! empty($filters['status'] ?? request('status')))
                 <a class="button" href="{{ route('admin.shops.index') }}">Reset</a>
             @endif
         </form>
 
         <div class="table-panel">
-            <table class="data-table">
+            <table class="data-table" data-datatable="true" data-server-paged="true">
                 <thead>
                     <tr>
                         <th>Shop &amp; Type</th>

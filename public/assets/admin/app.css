@@ -871,6 +871,137 @@ tbody tr:last-child td {
     gap: 8px;
 }
 
+/* Rank badges for Executive Leaderboard */
+.rank-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 30px;
+    height: 26px;
+    padding: 0 8px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 800;
+    background: var(--soft-slate);
+    color: #334155;
+}
+
+.rank-badge.rank-1 {
+    background: #fef3c7;
+    color: #92400e;
+    border: 1px solid #fcd34d;
+}
+
+.rank-badge.rank-2 {
+    background: #f1f5f9;
+    color: #334155;
+    border: 1px solid #cbd5e1;
+}
+
+.rank-badge.rank-3 {
+    background: #ffedd5;
+    color: #9a3412;
+    border: 1px solid #fdba74;
+}
+
+.breakdown-list {
+    display: grid;
+    gap: 10px;
+    margin-bottom: 18px;
+}
+
+.breakdown-row {
+    display: grid;
+    gap: 5px;
+}
+
+.breakdown-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 13px;
+    font-weight: 650;
+}
+
+.filter-bar .field.field-sm {
+    flex: 0 0 130px;
+    max-width: 140px;
+}
+
+/* DataTables crisp admin styling */
+div.dt-container .dt-layout-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+div.dt-container .dt-search input {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 7px 12px;
+    font: inherit;
+    font-size: 13px;
+    background: #fff;
+    color: var(--text);
+    min-width: 210px;
+}
+
+div.dt-container .dt-search input:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(4, 120, 87, 0.14);
+    outline: none;
+}
+
+div.dt-container .dt-length select {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 5px 8px;
+    font: inherit;
+    font-size: 13px;
+    background: #fff;
+    color: var(--text);
+    width: auto;
+}
+
+div.dt-container .dt-info {
+    font-size: 12px;
+    color: var(--muted);
+}
+
+div.dt-container .dt-paging .dt-paging-button {
+    border: 1px solid var(--border) !important;
+    border-radius: 7px !important;
+    padding: 5px 10px !important;
+    margin-left: 4px !important;
+    background: #fff !important;
+    color: var(--text) !important;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+div.dt-container .dt-paging .dt-paging-button.current {
+    background: var(--primary) !important;
+    border-color: var(--primary) !important;
+    color: #fff !important;
+}
+
+div.dt-container .dt-paging .dt-paging-button:hover:not(.disabled):not(.current) {
+    background: var(--soft-green) !important;
+    border-color: var(--primary) !important;
+    color: var(--primary-dark) !important;
+}
+
+table.dataTable thead th,
+table.dataTable thead td {
+    border-bottom: 1px solid var(--border) !important;
+}
+
+table.dataTable.no-footer {
+    border-bottom: 0 !important;
+}
+
 .field {
     display: grid;
     gap: 6px;

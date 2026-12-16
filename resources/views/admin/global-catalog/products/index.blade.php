@@ -17,6 +17,11 @@
     <section class="panel">
         <form class="filter-bar" method="get" action="{{ route('admin.global-catalog.products.index') }}">
             <label class="field">
+                <span>Search</span>
+                <input type="text" name="search" value="{{ request('search') }}" placeholder="Product name or SKU...">
+            </label>
+
+            <label class="field">
                 <span>Filter by Shop Type</span>
                 <select name="shop_type_id">
                     <option value="">All Shop Types</option>
@@ -27,17 +32,27 @@
                     @endforeach
                 </select>
             </label>
+
+            <label class="field field-sm">
+                <span>Per Page</span>
+                <select name="per_page" data-no-select2>
+                    @foreach ([10, 25, 50, 100] as $size)
+                        <option value="{{ $size }}" @selected((int) request('per_page', 25) === $size)>{{ $size }}</option>
+                    @endforeach
+                </select>
+            </label>
+
             <button class="button primary" type="submit">
                 <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
                 <span>Filter</span>
             </button>
-            @if (! empty($selectedShopTypeId))
-                <a class="button" href="{{ route('admin.global-catalog.products.index') }}">Show All</a>
+            @if (! empty($selectedShopTypeId) || request()->filled('search'))
+                <a class="button" href="{{ route('admin.global-catalog.products.index') }}">Reset</a>
             @endif
         </form>
 
         <div class="table-panel">
-            <table class="data-table">
+            <table class="data-table" data-datatable="true" data-server-paged="true">
                 <thead>
                     <tr>
                         <th>Product</th>

@@ -9,6 +9,8 @@
     "devDependencies": {
         "@tailwindcss/vite": "^4.0.0",
         "concurrently": "^9.0.1",
+        "datatables.net": "^3.1.8",
+        "datatables.net-dt": "^3.1.8",
         "jquery": "^4.1.0",
         "laravel-vite-plugin": "^3.1",
         "select2": "^4.2.0",

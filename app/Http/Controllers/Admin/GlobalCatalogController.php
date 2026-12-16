@@ -24,21 +24,33 @@ class GlobalCatalogController extends Controller
 
     public function categoriesIndex(Request $request): View
     {
+        $perPage = in_array($request->integer('per_page', 25), [10, 25, 50, 100], true)
+            ? $request->integer('per_page', 25)
+            : 25;
+
         $shopTypes = ShopType::query()->orderBy('name')->get();
         $selectedShopTypeId = $request->integer('shop_type_id') ?: null;
+        $search = trim((string) $request->query('search', ''));
+        $filters = [
+            'search' => $search,
+            'shop_type_id' => $selectedShopTypeId,
+            'per_page' => $perPage,
+        ];
 
         $categories = GlobalCategory::query()
             ->with('shopType:id,name')
             ->withCount('globalProducts')
             ->when($selectedShopTypeId, fn ($q) => $q->where('shop_type_id', $selectedShopTypeId))
+            ->when($search !== '', fn ($q) => $q->where('name', 'like', '%'.$search.'%'))
             ->orderBy('name')
-            ->paginate(20)
+            ->paginate($perPage)
             ->withQueryString();
 
         return view('admin.global-catalog.categories.index', compact(
             'shopTypes',
             'selectedShopTypeId',
             'categories',
+            'filters',
         ));
     }
 
@@ -82,20 +94,38 @@ class GlobalCatalogController extends Controller
 
     public function productsIndex(Request $request): View
     {
+        $perPage = in_array($request->integer('per_page', 25), [10, 25, 50, 100], true)
+            ? $request->integer('per_page', 25)
+            : 25;
+
         $shopTypes = ShopType::query()->orderBy('name')->get();
         $selectedShopTypeId = $request->integer('shop_type_id') ?: null;
+        $search = trim((string) $request->query('search', ''));
+        $filters = [
+            'search' => $search,
+            'shop_type_id' => $selectedShopTypeId,
+            'per_page' => $perPage,
+        ];
 
         $products = GlobalProduct::query()
             ->with(['shopType:id,name', 'globalCategory:id,name'])
             ->when($selectedShopTypeId, fn ($q) => $q->where('shop_type_id', $selectedShopTypeId))
+            ->when($search !== '', function ($query) use ($search): void {
+                $term = '%'.$search.'%';
+                $query->where(function ($sub) use ($term): void {
+                    $sub->where('name', 'like', $term)
+                        ->orWhere('sku', 'like', $term);
+                });
+            })
             ->latest('id')
-            ->paginate(20)
+            ->paginate($perPage)
             ->withQueryString();
 
         return view('admin.global-catalog.products.index', compact(
             'shopTypes',
             'selectedShopTypeId',
             'products',
+            'filters',
         ));
     }
 

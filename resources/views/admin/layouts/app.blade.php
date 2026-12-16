@@ -6,9 +6,11 @@
     <title>@yield('title', config('brand.name').' Admin')</title>
     <link rel="icon" href="{{ asset(config('brand.favicon')) }}" type="image/svg+xml">
     <link rel="stylesheet" href="{{ asset('assets/admin/vendor/select2.min.css') }}">
+    <link rel="stylesheet" href="{{ asset('assets/admin/vendor/dataTables.min.css') }}">
     <link rel="stylesheet" href="{{ asset('assets/admin/app.css') }}">
     <script src="{{ asset('assets/admin/vendor/jquery.min.js') }}" defer></script>
     <script src="{{ asset('assets/admin/vendor/select2.min.js') }}" defer></script>
+    <script src="{{ asset('assets/admin/vendor/dataTables.min.js') }}" defer></script>
     <script src="{{ asset('assets/admin/vendor/sweetalert2.all.min.js') }}" defer></script>
     <script src="{{ asset('assets/admin/app.js') }}" defer></script>
 </head>

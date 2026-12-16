@@ -19,14 +19,40 @@ use Illuminate\View\View;
 
 class ApiUserController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
+        $perPage = $this->resolvePerPage($request);
+        $filters = [
+            'search' => trim((string) $request->query('search', '')),
+            'per_page' => $perPage,
+        ];
+
+        $users = User::with([
+            'shops',
+            'ownedShops.subscriptions' => fn ($query) => $query->latest('id')->with('plan'),
+        ])
+            ->when($filters['search'] !== '', function ($query) use ($filters): void {
+                $term = '%'.$filters['search'].'%';
+                $query->where(function ($sub) use ($term): void {
+                    $sub->where('name', 'like', $term)
+                        ->orWhere('email', 'like', $term);
+                });
+            })
+            ->latest()
+            ->paginate($perPage)
+            ->withQueryString();
+
         return view('admin.users.index', [
-            'users' => User::with([
-                'shops',
-                'ownedShops.subscriptions' => fn ($query) => $query->latest('id')->with('plan'),
-            ])->latest()->paginate(15),
+            'users' => $users,
+            'filters' => $filters,
         ]);
+    }
+
+    private function resolvePerPage(Request $request): int
+    {
+        $perPage = $request->integer('per_page', 25);
+
+        return in_array($perPage, [10, 25, 50, 100], true) ? $perPage : 25;
     }
 
     public function create(): View

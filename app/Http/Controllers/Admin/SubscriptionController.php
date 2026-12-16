@@ -9,15 +9,50 @@ use App\Models\Plan;
 use App\Models\Shop;
 use App\Models\Subscription;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\View\View;
 
 class SubscriptionController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
+        $perPage = in_array($request->integer('per_page', 25), [10, 25, 50, 100], true)
+            ? $request->integer('per_page', 25)
+            : 25;
+
+        $filters = [
+            'search' => trim((string) $request->query('search', '')),
+            'status' => trim((string) $request->query('status', '')),
+            'plan_id' => $request->integer('plan_id') ?: null,
+            'per_page' => $perPage,
+        ];
+
+        $subscriptions = Subscription::with(['shop.owner:id,name,email', 'plan'])
+            ->when($filters['search'] !== '', function ($query) use ($filters): void {
+                $term = '%'.$filters['search'].'%';
+                $query->whereHas('shop', function ($shopQuery) use ($term): void {
+                    $shopQuery->where('name', 'like', $term)
+                        ->orWhereHas('owner', function ($ownerQuery) use ($term): void {
+                            $ownerQuery->where('name', 'like', $term)
+                                ->orWhere('email', 'like', $term);
+                        });
+                });
+            })
+            ->when(
+                in_array($filters['status'], array_keys($this->statuses()), true),
+                fn ($q) => $q->where('status', $filters['status']),
+            )
+            ->when($filters['plan_id'], fn ($q, $planId) => $q->where('plan_id', $planId))
+            ->latest()
+            ->paginate($perPage)
+            ->withQueryString();
+
         return view('admin.subscriptions.index', [
-            'subscriptions' => Subscription::with(['shop', 'plan'])->latest()->paginate(15),
+            'subscriptions' => $subscriptions,
+            'plans' => Plan::query()->orderBy('name')->get(['id', 'name']),
+            'statuses' => $this->statuses(),
+            'filters' => $filters,
         ]);
     }
 

@@ -263,4 +263,44 @@
         }
         syncCategories();
     }
+
+    // 10. Local DataTables initialization (skip empty colspan rows)
+    const hasDataTables = Boolean(window.jQuery && window.jQuery.fn && window.jQuery.fn.DataTable);
+    if (hasDataTables) {
+        window.jQuery('table.data-table[data-datatable="true"]').each(function () {
+            const $table = window.jQuery(this);
+            const $rows = $table.find('tbody tr');
+            if ($rows.length === 0) return;
+            if ($rows.length === 1 && $rows.first().find('td[colspan]').length > 0) return;
+
+            const isServerPaged = $table.attr('data-server-paged') === 'true';
+
+            $table.DataTable(
+                isServerPaged
+                    ? {
+                          paging: false,
+                          info: false,
+                          searching: true,
+                          ordering: true,
+                          order: [],
+                          language: {
+                              search: '',
+                              searchPlaceholder: 'Quick filter rows...',
+                          },
+                      }
+                    : {
+                          paging: true,
+                          pageLength: 10,
+                          lengthMenu: [10, 25, 50, 100],
+                          searching: true,
+                          ordering: true,
+                          order: [],
+                          language: {
+                              search: '',
+                              searchPlaceholder: 'Search table...',
+                          },
+                      }
+            );
+        });
+    }
 })();

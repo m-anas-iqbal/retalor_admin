@@ -13,12 +13,43 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class SubscriptionPaymentController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
+        $perPage = in_array($request->integer('per_page', 25), [10, 25, 50, 100], true)
+            ? $request->integer('per_page', 25)
+            : 25;
+
+        $filters = [
+            'search' => trim((string) $request->query('search', '')),
+            'status' => trim((string) $request->query('status', '')),
+            'payment_method' => trim((string) $request->query('payment_method', '')),
+            'per_page' => $perPage,
+        ];
+
+        $payments = SubscriptionPayment::with(['shop', 'plan', 'user', 'reviewer', 'subscription'])
+            ->when($filters['search'] !== '', function ($query) use ($filters): void {
+                $term = '%'.$filters['search'].'%';
+                $query->where(function ($sub) use ($term): void {
+                    $sub->where('reference_no', 'like', $term)
+                        ->orWhereHas('shop', fn ($sq) => $sq->where('name', 'like', $term))
+                        ->orWhereHas('user', fn ($uq) => $uq->where('name', 'like', $term)->orWhere('email', 'like', $term));
+                });
+            })
+            ->when(
+                in_array($filters['status'], ['pending', 'approved', 'rejected'], true),
+                fn ($q) => $q->where('status', $filters['status']),
+            )
+            ->when(
+                in_array($filters['payment_method'], ['cash', 'ibft'], true),
+                fn ($q) => $q->where('payment_method', $filters['payment_method']),
+            )
+            ->latest()
+            ->paginate($perPage)
+            ->withQueryString();
+
         return view('admin.subscription-payments.index', [
-            'payments' => SubscriptionPayment::with(['shop', 'plan', 'user', 'reviewer', 'subscription'])
-                ->latest()
-                ->paginate(15),
+            'payments' => $payments,
+            'filters' => $filters,
         ]);
     }
 

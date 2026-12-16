@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\CustomerTransaction;
+use App\Models\Plan;
 use App\Models\ProductStockLog;
 use App\Models\Purchase;
 use App\Models\Shop;
@@ -37,10 +38,16 @@ class ShopController extends Controller
 
     public function index(Request $request): View
     {
+        $perPage = in_array($request->integer('per_page', 25), [10, 25, 50, 100], true)
+            ? $request->integer('per_page', 25)
+            : 25;
+
         $filters = [
             'search' => trim((string) $request->query('search', '')),
             'shop_type_id' => $request->integer('shop_type_id') ?: null,
+            'plan_id' => $request->integer('plan_id') ?: null,
             'status' => trim((string) $request->query('status', '')),
+            'per_page' => $perPage,
         ];
 
         $shops = Shop::query()
@@ -63,17 +70,21 @@ class ShopController extends Controller
                 });
             })
             ->when($filters['shop_type_id'], fn ($q, $typeId) => $q->where('shop_type_id', $typeId))
+            ->when($filters['plan_id'], function ($query, $planId): void {
+                $query->whereHas('subscriptions', fn ($sq) => $sq->where('plan_id', $planId));
+            })
             ->when(
                 in_array($filters['status'], ['active', 'inactive', 'suspended'], true),
                 fn ($q) => $q->where('status', $filters['status']),
             )
             ->latest('id')
-            ->paginate(20)
+            ->paginate($perPage)
             ->withQueryString();
 
         $shopTypes = ShopType::query()->orderBy('name')->get(['id', 'name']);
+        $plans = Plan::query()->orderBy('name')->get(['id', 'name']);
 
-        return view('admin.shops.index', compact('shops', 'shopTypes', 'filters'));
+        return view('admin.shops.index', compact('shops', 'shopTypes', 'plans', 'filters'));
     }
 
     public function show(Request $request, Shop $shop): View

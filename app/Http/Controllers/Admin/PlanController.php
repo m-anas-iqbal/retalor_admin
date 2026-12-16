@@ -13,10 +13,40 @@ use Illuminate\View\View;
 
 class PlanController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
+        $perPage = in_array($request->integer('per_page', 25), [10, 25, 50, 100], true)
+            ? $request->integer('per_page', 25)
+            : 25;
+
+        $filters = [
+            'search' => trim((string) $request->query('search', '')),
+            'status' => trim((string) $request->query('status', '')),
+            'type' => trim((string) $request->query('type', '')),
+            'per_page' => $perPage,
+        ];
+
+        $plans = Plan::withCount('subscriptions')
+            ->when($filters['search'] !== '', function ($query) use ($filters): void {
+                $term = '%'.$filters['search'].'%';
+                $query->where(function ($sub) use ($term): void {
+                    $sub->where('name', 'like', $term)
+                        ->orWhere('slug', 'like', $term)
+                        ->orWhere('duration_label', 'like', $term);
+                });
+            })
+            ->when($filters['status'] === 'active', fn ($q) => $q->where('is_active', true))
+            ->when($filters['status'] === 'inactive', fn ($q) => $q->where('is_active', false))
+            ->when($filters['type'] === 'trial', fn ($q) => $q->where('is_trial', true))
+            ->when($filters['type'] === 'paid', fn ($q) => $q->where('is_trial', false)->where('price', '>', 0))
+            ->when($filters['type'] === 'one_time', fn ($q) => $q->where('is_one_time', true))
+            ->latest()
+            ->paginate($perPage)
+            ->withQueryString();
+
         return view('admin.plans.index', [
-            'plans' => Plan::withCount('subscriptions')->latest()->paginate(15),
+            'plans' => $plans,
+            'filters' => $filters,
         ]);
     }
 
