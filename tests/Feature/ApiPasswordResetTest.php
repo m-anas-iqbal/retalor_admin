@@ -2,10 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Mail\PasswordResetOtpMail;
 use App\Models\ApiToken;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 class ApiPasswordResetTest extends TestCase
@@ -33,7 +35,10 @@ class ApiPasswordResetTest extends TestCase
 
     public function test_user_can_reset_password_with_generated_otp(): void
     {
+        Mail::fake();
+
         User::factory()->create([
+            'name' => 'Reset Shopkeeper',
             'email' => 'reset@example.com',
             'password' => 'old-password',
         ]);
@@ -43,14 +48,38 @@ class ApiPasswordResetTest extends TestCase
         ]);
 
         $forgot->assertOk()->assertJsonStructure(['success', 'message', 'data' => ['expires_in_minutes', 'otp']]);
+        $otp = (string) $forgot->json('data.otp');
 
+        Mail::assertSent(PasswordResetOtpMail::class, function (PasswordResetOtpMail $mail) use ($otp): bool {
+            return $mail->hasTo('reset@example.com')
+                && $mail->otp === $otp
+                && $mail->recipientName === 'Reset Shopkeeper'
+                && $mail->accountType === 'Shopkeeper Account';
+        });
+
+        // Invalid OTP fails with 422
         $this->postJson('/api/reset-password', [
             'email' => 'reset@example.com',
-            'otp' => $forgot->json('data.otp'),
+            'otp' => '000000',
+            'password' => 'new-password',
+            'password_confirmation' => 'new-password',
+        ])->assertStatus(422);
+
+        // Valid emailed OTP succeeds
+        $this->postJson('/api/reset-password', [
+            'email' => 'reset@example.com',
+            'otp' => $otp,
             'password' => 'new-password',
             'password_confirmation' => 'new-password',
         ])->assertOk()->assertJsonPath('message', 'Password reset successfully.');
 
+        // Old password fails (422)
+        $this->postJson('/api/login', [
+            'email' => 'reset@example.com',
+            'password' => 'old-password',
+        ])->assertStatus(422);
+
+        // New password succeeds (200)
         $this->postJson('/api/login', [
             'email' => 'reset@example.com',
             'password' => 'new-password',

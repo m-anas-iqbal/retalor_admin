@@ -6,12 +6,15 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ForgotPasswordRequest;
 use App\Http\Requests\Admin\LoginRequest;
 use App\Http\Requests\Admin\ResetPasswordRequest;
+use App\Mail\PasswordResetOtpMail;
 use App\Models\Admin;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\View\View;
 
 class AuthController extends Controller
@@ -52,9 +55,9 @@ class AuthController extends Controller
     public function forgotPassword(ForgotPasswordRequest $request): RedirectResponse
     {
         $email = $request->validated('email');
-        $adminExists = Admin::where('email', $email)->exists();
+        $admin = Admin::where('email', $email)->first();
 
-        if (! $adminExists) {
+        if (! $admin) {
             return redirect()
                 ->route('admin.password.reset')
                 ->with('status', 'If this email exists, a reset OTP has been generated.')
@@ -80,9 +83,23 @@ class AuthController extends Controller
             'expires_at' => now()->addMinutes(self::RESET_OTP_MINUTES),
         ]);
 
+        try {
+            Mail::to($admin->email)->send(new PasswordResetOtpMail(
+                $otp,
+                $admin->name,
+                self::RESET_OTP_MINUTES,
+                'Admin Panel',
+            ));
+        } catch (\Throwable $exception) {
+            Log::error('Failed to send Admin password reset OTP email.', [
+                'email' => $admin->email,
+                'error' => $exception->getMessage(),
+            ]);
+        }
+
         return redirect()
             ->route('admin.password.reset')
-            ->with('status', 'OTP generated. It will expire in '.self::RESET_OTP_MINUTES.' minutes.')
+            ->with('status', 'OTP sent to your email. It will expire in '.self::RESET_OTP_MINUTES.' minutes.')
             ->with('otp', app()->isLocal() || app()->runningUnitTests() ? $otp : null)
             ->withInput(['email' => $email]);
     }

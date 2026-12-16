@@ -9,6 +9,7 @@ use App\Http\Requests\Api\ForgotPasswordRequest;
 use App\Http\Requests\Api\LoginRequest;
 use App\Http\Requests\Api\RegisterRequest;
 use App\Http\Requests\Api\ResetPasswordRequest;
+use App\Mail\PasswordResetOtpMail;
 use App\Models\ApiToken;
 use App\Models\ShopInvestor;
 use App\Models\User;
@@ -17,6 +18,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 
 class AuthController extends Controller
@@ -69,12 +72,12 @@ class AuthController extends Controller
     public function forgotPassword(ForgotPasswordRequest $request): JsonResponse
     {
         $email = $request->validated('email');
-        $userExists = User::where('email', $email)->exists();
+        $user = User::where('email', $email)->first();
         $data = [
             'expires_in_minutes' => self::PASSWORD_RESET_OTP_MINUTES,
         ];
 
-        if (! $userExists) {
+        if (! $user) {
             return ApiResponse::success('If this email exists, a password reset OTP has been generated.', $data);
         }
 
@@ -96,6 +99,20 @@ class AuthController extends Controller
             'created_at' => now(),
             'expires_at' => now()->addMinutes(self::PASSWORD_RESET_OTP_MINUTES),
         ]);
+
+        try {
+            Mail::to($user->email)->send(new PasswordResetOtpMail(
+                $otp,
+                $user->name,
+                self::PASSWORD_RESET_OTP_MINUTES,
+                'Shopkeeper Account',
+            ));
+        } catch (\Throwable $exception) {
+            Log::error('Failed to send API password reset OTP email.', [
+                'email' => $user->email,
+                'error' => $exception->getMessage(),
+            ]);
+        }
 
         if (app()->isLocal() || app()->runningUnitTests()) {
             $data['otp'] = $otp;
