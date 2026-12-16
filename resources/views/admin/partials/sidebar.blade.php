@@ -2,7 +2,7 @@
     $sidebarPendingPayments = $pendingPaymentsCount ?? \App\Models\SubscriptionPayment::where('status', 'pending')->count();
     $isCatalogSection = request()->routeIs('admin.shop-types.*', 'admin.global-catalog.*');
     $isBillingSection = request()->routeIs('admin.plans.*', 'admin.subscriptions.*', 'admin.subscription-payments.*');
-    $isUsersSection = request()->routeIs('admin.api-users.*', 'admin.users.*', 'admin.admins.*');
+    $isUsersSection = request()->routeIs('admin.shops.*', 'admin.api-users.*', 'admin.users.*', 'admin.admins.*');
 @endphp
 
 <aside class="sidebar" data-sidebar>
@@ -111,6 +111,9 @@
                 </span>
             </summary>
             <div class="nav-sublist">
+                <a class="{{ request()->routeIs('admin.shops.*') ? 'active' : '' }}" @if (request()->routeIs('admin.shops.*')) aria-current="page" @endif href="{{ route('admin.shops.index') }}">
+                    <span>Shops (A–Z)</span>
+                </a>
                 <a class="{{ request()->routeIs('admin.api-users.*', 'admin.users.*') ? 'active' : '' }}" @if (request()->routeIs('admin.api-users.*', 'admin.users.*')) aria-current="page" @endif href="{{ route('admin.api-users.index') }}">
                     <span>Shopkeepers</span>
                 </a>

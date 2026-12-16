@@ -93,7 +93,7 @@
                             <span class="field-error">{{ $message }}</span>
                         @enderror
                     </label>
-                    <button class="button primary" type="submit" data-loading-text="Approving..." onclick="return confirm('Approve this payment and activate the subscription?')">Approve and Activate</button>
+                    <button class="button primary" type="submit" data-loading-text="Approving..." data-confirm="Approve this payment and activate the subscription?" data-confirm-title="Approve Payment" data-confirm-btn="Yes, Approve">Approve and Activate</button>
                 </form>
 
                 <form class="form" method="post" action="{{ route('admin.subscription-payments.reject', $payment) }}">
@@ -105,7 +105,7 @@
                             <span class="field-error">{{ $message }}</span>
                         @enderror
                     </label>
-                    <button class="button danger" type="submit" data-loading-text="Rejecting..." onclick="return confirm('Reject this payment?')">Reject Payment</button>
+                    <button class="button danger" type="submit" data-loading-text="Rejecting..." data-confirm="Reject this payment?" data-confirm-title="Reject Payment" data-confirm-btn="Yes, Reject" data-confirm-danger="true">Reject Payment</button>
                 </form>
             </div>
         @else

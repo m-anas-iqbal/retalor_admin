@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\AuthController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\GlobalCatalogController;
 use App\Http\Controllers\Admin\PlanController;
+use App\Http\Controllers\Admin\ShopController;
 use App\Http\Controllers\Admin\ShopTypeController;
 use App\Http\Controllers\Admin\SubscriptionController;
 use App\Http\Controllers\Admin\SubscriptionPaymentController;
@@ -32,6 +33,10 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         Route::resource('api-users', ApiUserController::class)->parameters(['api-users' => 'user'])->except('show');
         Route::get('api-users/{user}/assign-plan', [ApiUserController::class, 'assignPlanForm'])->name('users.assign-plan');
         Route::post('api-users/{user}/assign-plan', [ApiUserController::class, 'assignPlan'])->name('users.assign-plan.store');
+        Route::get('shops', [ShopController::class, 'index'])->name('shops.index');
+        Route::get('shops/{shop}', [ShopController::class, 'show'])->name('shops.show');
+        Route::patch('shops/{shop}/toggle-status', [ShopController::class, 'toggleStatus'])->name('shops.toggle-status');
+        Route::get('shops/{shop}/purchases/{purchase}/slip', [ShopController::class, 'downloadPurchaseSlip'])->name('shops.purchases.slip');
         Route::resource('plans', PlanController::class)->except('show');
         Route::resource('shop-types', ShopTypeController::class)->except('show');
         Route::get('global-catalog', [GlobalCatalogController::class, 'index'])->name('global-catalog.index');

@@ -83,7 +83,7 @@
             </div>
 
             <div class="actions mt-4" style="justify-content: flex-start;">
-                <button class="button primary" type="submit" data-loading-text="Pushing..." onclick="return confirm('Push missing catalog items to this shop?')">
+                <button class="button primary" type="submit" data-loading-text="Pushing..." data-confirm="Push missing catalog items to this shop?" data-confirm-title="Push Catalog" data-confirm-btn="Yes, Push">
                     <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
                     <span>Push Catalog to Shop</span>
                 </button>
@@ -148,7 +148,7 @@
                                         <form method="post" action="{{ route('admin.global-catalog.categories.destroy', $category) }}">
                                             @csrf
                                             @method('delete')
-                                            <button class="button danger" type="submit" data-loading-text="Deleting..." onclick="return confirm('Delete this global category?')">
+                                            <button class="button danger" type="submit" data-loading-text="Deleting..." data-confirm="Delete this global category?" data-confirm-title="Delete Category" data-confirm-btn="Yes, Delete" data-confirm-danger="true">
                                                 <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path></svg>
                                                 <span>Delete</span>
                                             </button>
@@ -283,7 +283,7 @@
                                     <form method="post" action="{{ route('admin.global-catalog.products.destroy', $product) }}">
                                         @csrf
                                         @method('delete')
-                                        <button class="button danger" type="submit" data-loading-text="Deleting..." onclick="return confirm('Delete this global product?')">
+                                        <button class="button danger" type="submit" data-loading-text="Deleting..." data-confirm="Delete this global product?" data-confirm-title="Delete Product" data-confirm-btn="Yes, Delete" data-confirm-danger="true">
                                             <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path></svg>
                                             <span>Delete</span>
                                         </button>

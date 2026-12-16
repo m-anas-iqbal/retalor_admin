@@ -63,7 +63,7 @@
                                     <form method="post" action="{{ route('admin.global-catalog.categories.destroy', $category) }}">
                                         @csrf
                                         @method('delete')
-                                        <button class="button danger" type="submit" data-loading-text="Deleting..." onclick="return confirm('Delete this global category?')">
+                                        <button class="button danger" type="submit" data-loading-text="Deleting..." data-confirm="Delete this global category?" data-confirm-title="Delete Category" data-confirm-btn="Yes, Delete" data-confirm-danger="true">
                                             <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path></svg>
                                             <span>Delete</span>
                                         </button>
