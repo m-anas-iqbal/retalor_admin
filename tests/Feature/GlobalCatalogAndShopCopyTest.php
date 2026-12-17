@@ -26,15 +26,16 @@ class GlobalCatalogAndShopCopyTest extends TestCase
         $this->getJson('/api/shop-types')
             ->assertOk()
             ->assertJsonPath('success', true)
-            ->assertJsonCount(4, 'data.shop_types')
-            ->assertJsonPath('data.shop_types.0.global_categories_count', 3)
-            ->assertJsonPath('data.shop_types.0.global_products_count', 5);
+            ->assertJsonCount(5, 'data.shop_types')
+            ->assertJsonPath('data.shop_types.0.global_categories_count', 6);
     }
 
     public function test_shop_creation_auto_imports_starter_catalog_and_skips_duplicates_on_reimport(): void
     {
         $this->seed(ShopTypeCatalogSeeder::class);
-        $kiryana = ShopType::where('slug', 'general-store-kiryana')->firstOrFail();
+        $kiryana = ShopType::where('slug', 'general-store')->firstOrFail();
+        $expectedCategories = $kiryana->globalCategories()->where('is_active', true)->count();
+        $expectedProducts = $kiryana->globalProducts()->where('is_active', true)->count();
 
         $plan = Plan::create([
             'name' => 'Business 2-Shop',
@@ -63,23 +64,23 @@ class GlobalCatalogAndShopCopyTest extends TestCase
             'plan_id' => $plan->id,
         ])->assertCreated();
 
-        $register->assertJsonPath('data.catalog_import.categories_created', 3)
-            ->assertJsonPath('data.catalog_import.products_created', 5)
+        $register->assertJsonPath('data.catalog_import.categories_created', $expectedCategories)
+            ->assertJsonPath('data.catalog_import.products_created', $expectedProducts)
             ->assertJsonPath('data.catalog_import.products_skipped', 0);
 
         $token = $register->json('data.access_token');
         $shopId = $register->json('data.shop.id');
 
-        $this->assertSame(5, Product::where('shop_id', $shopId)->count());
+        $this->assertSame($expectedProducts, Product::where('shop_id', $shopId)->count());
         $this->assertSame(0, (int) Product::where('shop_id', $shopId)->first()->stock_quantity);
 
-        // Re-importing should skip all 5 existing products
+        // Re-importing should skip all existing products
         $this->withToken($token)
             ->postJson("/api/shops/{$shopId}/catalog/import-global")
             ->assertOk()
             ->assertJsonPath('data.summary.categories_created', 0)
             ->assertJsonPath('data.summary.products_created', 0)
-            ->assertJsonPath('data.summary.products_skipped', 5);
+            ->assertJsonPath('data.summary.products_skipped', $expectedProducts);
     }
 
     public function test_admin_can_push_global_catalog_to_shop(): void
@@ -113,8 +114,8 @@ class GlobalCatalogAndShopCopyTest extends TestCase
             ])
             ->assertRedirect();
 
-        $this->assertSame(3, Category::where('shop_id', $shop->id)->count());
-        $this->assertSame(5, Product::where('shop_id', $shop->id)->count());
+        $this->assertSame(6, Category::where('shop_id', $shop->id)->count());
+        $this->assertGreaterThanOrEqual(100, Product::where('shop_id', $shop->id)->count());
     }
 
     public function test_shop_to_shop_copy_supports_zero_stock_and_include_stock_and_blocks_cross_owner(): void

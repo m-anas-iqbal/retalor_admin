@@ -3,10 +3,13 @@
 namespace Database\Seeders;
 
 use App\Models\Admin;
+use App\Models\Category;
 use App\Models\Customer;
 use App\Models\CustomerTransaction;
 use App\Models\Expense;
 use App\Models\ExpenseType;
+use App\Models\GlobalCategory;
+use App\Models\GlobalProduct;
 use App\Models\Plan;
 use App\Models\Product;
 use App\Models\ProductStockLog;
@@ -23,7 +26,6 @@ use App\Models\SubscriptionPayment;
 use App\Models\Supplier;
 use App\Models\SupplierTransaction;
 use App\Models\User;
-use App\Services\CatalogSyncService;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -41,18 +43,19 @@ class DemoDataSeeder extends Seeder
 
         $this->call(ShopTypeCatalogSeeder::class);
 
-        $catalogSync = app(CatalogSyncService::class);
         $shopTypes = ShopType::query()->get()->keyBy('slug');
+        $globalCategoriesByType = GlobalCategory::query()->where('is_active', true)->orderBy('id')->get()->groupBy('shop_type_id');
+        $globalProductsByType = GlobalProduct::query()->where('is_active', true)->orderBy('id')->get()->groupBy('shop_type_id');
         $now = now();
         $today = today();
 
-        DB::transaction(function () use ($catalogSync, $shopTypes, $now, $today): void {
+        DB::transaction(function () use ($shopTypes, $globalCategoriesByType, $globalProductsByType, $now, $today): void {
             $admin = Admin::updateOrCreate(
                 ['email' => 'demo-admin@retalors.test'],
                 ['name' => 'Demo Admin', 'password' => 'password'],
             );
 
-            // 1. Seed 4 realistic SaaS plans
+            // 1. Seed 4 SaaS Plans
             $trialPlan = Plan::updateOrCreate(
                 ['slug' => '7-day-free-trial'],
                 [
@@ -125,11 +128,7 @@ class DemoDataSeeder extends Seeder
                 ],
             );
 
-            // 2. Main Owner + Staff + Investor accounts
-            $mainOwner = User::updateOrCreate(
-                ['email' => 'demo-owner@retalors.test'],
-                ['name' => 'Haji Muhammad Tariq', 'password' => 'password'],
-            );
+            // 2. Shared Staff & Investor Demo Users
             $demoStaff = User::updateOrCreate(
                 ['email' => 'demo-staff@retalors.test'],
                 ['name' => 'Hamza Cashier', 'password' => 'password'],
@@ -143,638 +142,710 @@ class DemoDataSeeder extends Seeder
                 ['name' => 'Chaudhry Aslam (Investor)', 'password' => 'password'],
             );
 
-            // 3 Extra Shopowners
-            $saraOwner = User::updateOrCreate(
-                ['email' => 'sara-owner@retalors.test'],
-                ['name' => 'Sara Ahmed', 'password' => 'password'],
-            );
-            $bilalOwner = User::updateOrCreate(
-                ['email' => 'bilal-owner@retalors.test'],
-                ['name' => 'Bilal Qureshi', 'password' => 'password'],
-            );
-            $usmanOwner = User::updateOrCreate(
-                ['email' => 'usman-owner@retalors.test'],
-                ['name' => 'Usman Farooq', 'password' => 'password'],
-            );
+            // 3. Clean up stale old demo shops for demo-owner@retalors.test so they have EXACTLY 5 Paan shops
+            $demoOwnerExisting = User::where('email', 'demo-owner@retalors.test')->first();
+            $keepDemoSlugs = [
+                'karachi-famous-paan-gulshan',
+                'karachi-famous-paan-dha',
+                'karachi-famous-paan-clifton',
+                'karachi-famous-paan-tariq-road',
+                'karachi-famous-paan-nazimabad',
+            ];
+            if ($demoOwnerExisting !== null) {
+                Shop::query()
+                    ->where('owner_user_id', $demoOwnerExisting->id)
+                    ->whereNotIn('slug', $keepDemoSlugs)
+                    ->delete();
+            }
+            Shop::where('slug', 'demo-retalors-shop')->delete();
 
-            // 3. Create 5 Main Shops + 3 Extra Shops
-            $shopSpecs = [
+            // 4. Define 10 Realistic Owners & their 24 Shops (strictly <= plan.max_shops)
+            $ownerGroups = [
                 [
-                    'owner' => $mainOwner,
-                    'name' => 'Al-Madina Super Mart',
-                    'slug' => 'al-madina-super-mart',
-                    'type' => 'general-store-kiryana',
-                    'city' => 'Lahore',
-                    'phone' => '0300-4112233',
-                    'address' => 'Main Boulevard, Johar Town, Lahore',
-                    'base_daily_sale' => 42000,
+                    'email' => 'demo-owner@retalors.test',
+                    'name' => 'Haji Muhammad Tariq',
+                    'plan' => $enterprisePlan,
+                    'sub_status' => 'active',
+                    'sub_starts' => $today->copy()->subDays(10),
+                    'sub_ends' => $today->copy()->addDays(20),
                     'with_investor' => true,
+                    'full_catalog' => true,
+                    'extra_payments' => ['pending', 'rejected'],
+                    'shops' => [
+                        ['name' => 'Karachi Famous Paan — Gulshan', 'slug' => 'karachi-famous-paan-gulshan', 'type' => 'paan-tobacco-shop', 'city' => 'Karachi', 'phone' => '0300-2110001', 'base_sale' => 58000],
+                        ['name' => 'Karachi Famous Paan — DHA', 'slug' => 'karachi-famous-paan-dha', 'type' => 'paan-tobacco-shop', 'city' => 'Karachi', 'phone' => '0300-2110002', 'base_sale' => 72000],
+                        ['name' => 'Karachi Famous Paan — Clifton', 'slug' => 'karachi-famous-paan-clifton', 'type' => 'paan-tobacco-shop', 'city' => 'Karachi', 'phone' => '0300-2110003', 'base_sale' => 64000],
+                        ['name' => 'Karachi Famous Paan — Tariq Road', 'slug' => 'karachi-famous-paan-tariq-road', 'type' => 'paan-tobacco-shop', 'city' => 'Karachi', 'phone' => '0300-2110004', 'base_sale' => 51000],
+                        ['name' => 'Karachi Famous Paan — Nazimabad', 'slug' => 'karachi-famous-paan-nazimabad', 'type' => 'paan-tobacco-shop', 'city' => 'Karachi', 'phone' => '0300-2110005', 'base_sale' => 45000],
+                    ],
+                ],
+                [
+                    'email' => 'tariq-kiryana@retalors.test',
+                    'name' => 'Mian Tariq Mahmood',
                     'plan' => $enterprisePlan,
                     'sub_status' => 'active',
                     'sub_starts' => $today->copy()->subDays(12),
                     'sub_ends' => $today->copy()->addDays(18),
-                    'seed_subscription' => true,
-                ],
-                [
-                    'owner' => $mainOwner,
-                    'name' => 'Al-Madina Pharmacy Plus',
-                    'slug' => 'al-madina-pharmacy-plus',
-                    'type' => 'medical-pharmacy',
-                    'city' => 'Lahore',
-                    'phone' => '0300-4112244',
-                    'address' => 'Ferozepur Road, Model Town, Lahore',
-                    'base_daily_sale' => 31000,
                     'with_investor' => true,
-                    'plan' => $enterprisePlan,
-                    'sub_status' => 'active',
-                    'sub_starts' => $today->copy()->subDays(12),
-                    'sub_ends' => $today->copy()->addDays(18),
-                    'seed_subscription' => false,
+                    'full_catalog' => false,
+                    'shops' => [
+                        ['name' => 'Al-Madina Super Mart — Johar Town', 'slug' => 'al-madina-mart-johar-town', 'type' => 'general-store', 'city' => 'Lahore', 'phone' => '0301-4110001', 'base_sale' => 68000],
+                        ['name' => 'Al-Madina Super Mart — DHA', 'slug' => 'al-madina-mart-dha', 'type' => 'general-store', 'city' => 'Lahore', 'phone' => '0301-4110002', 'base_sale' => 75000],
+                        ['name' => 'Al-Madina Super Mart — Model Town', 'slug' => 'al-madina-mart-model-town', 'type' => 'general-store', 'city' => 'Lahore', 'phone' => '0301-4110003', 'base_sale' => 52000],
+                        ['name' => 'Al-Madina Cash & Carry — Bahria', 'slug' => 'al-madina-cash-carry-bahria', 'type' => 'general-store', 'city' => 'Lahore', 'phone' => '0301-4110004', 'base_sale' => 61000],
+                        ['name' => 'Al-Madina Grocery — Gulberg', 'slug' => 'al-madina-grocery-gulberg', 'type' => 'general-store', 'city' => 'Lahore', 'phone' => '0301-4110005', 'base_sale' => 48000],
+                    ],
                 ],
                 [
-                    'owner' => $mainOwner,
-                    'name' => 'Al-Madina Mobile Hub',
-                    'slug' => 'al-madina-mobile-hub',
-                    'type' => 'mobile-accessories',
-                    'city' => 'Rawalpindi',
-                    'phone' => '0312-5544332',
-                    'address' => 'Singapore Plaza, Saddar, Rawalpindi',
-                    'base_daily_sale' => 54000,
-                    'with_investor' => false,
-                    'plan' => $enterprisePlan,
+                    'email' => 'dr-salman@retalors.test',
+                    'name' => 'Dr. Salman Raza',
+                    'plan' => $growthPlan,
                     'sub_status' => 'active',
-                    'sub_starts' => $today->copy()->subDays(12),
-                    'sub_ends' => $today->copy()->addDays(18),
-                    'seed_subscription' => false,
+                    'sub_starts' => $today->copy()->subDays(20),
+                    'sub_ends' => $today->copy()->addDays(40),
+                    'with_investor' => false,
+                    'full_catalog' => false,
+                    'shops' => [
+                        ['name' => 'Salman Pharmacy — F-10', 'slug' => 'salman-pharmacy-f10', 'type' => 'medical-pharmacy', 'city' => 'Islamabad', 'phone' => '0333-5110001', 'base_sale' => 44000],
+                        ['name' => 'Salman Pharmacy — G-11', 'slug' => 'salman-pharmacy-g11', 'type' => 'medical-pharmacy', 'city' => 'Islamabad', 'phone' => '0333-5110002', 'base_sale' => 38000],
+                        ['name' => 'Salman Pharmacy — Blue Area', 'slug' => 'salman-pharmacy-blue-area', 'type' => 'medical-pharmacy', 'city' => 'Islamabad', 'phone' => '0333-5110003', 'base_sale' => 53000],
+                    ],
                 ],
                 [
-                    'owner' => $mainOwner,
-                    'name' => 'Al-Madina Fashion Point',
-                    'slug' => 'al-madina-fashion-point',
-                    'type' => 'garments',
-                    'city' => 'Faisalabad',
-                    'phone' => '0321-7788991',
-                    'address' => 'D-Ground Commercial Area, Faisalabad',
-                    'base_daily_sale' => 36500,
-                    'with_investor' => false,
-                    'plan' => $enterprisePlan,
-                    'sub_status' => 'active',
-                    'sub_starts' => $today->copy()->subDays(12),
-                    'sub_ends' => $today->copy()->addDays(18),
-                    'seed_subscription' => false,
-                ],
-                [
-                    'owner' => $mainOwner,
-                    'name' => 'Al-Madina Cash & Carry',
-                    'slug' => 'al-madina-cash-and-carry',
-                    'type' => 'general-store-kiryana',
-                    'city' => 'Islamabad',
-                    'phone' => '0333-9090808',
-                    'address' => 'G-11 Markaz, Islamabad',
-                    'base_daily_sale' => 62000,
-                    'with_investor' => false,
-                    'plan' => $enterprisePlan,
-                    'sub_status' => 'active',
-                    'sub_starts' => $today->copy()->subDays(12),
-                    'sub_ends' => $today->copy()->addDays(18),
-                    'seed_subscription' => false,
-                ],
-                // Extra 3 Shopowners
-                [
-                    'owner' => $saraOwner,
-                    'name' => 'Sara Kiryana & General',
-                    'slug' => 'sara-kiryana-general',
-                    'type' => 'general-store-kiryana',
-                    'city' => 'Karachi',
-                    'phone' => '0345-2211998',
-                    'address' => 'Gulshan-e-Iqbal Block 7, Karachi',
-                    'base_daily_sale' => 24000,
-                    'with_investor' => false,
-                    'plan' => $starterPlan,
-                    'sub_status' => 'active',
-                    'sub_starts' => $today->copy()->subDays(26),
-                    'sub_ends' => $today->copy()->addDays(4), // expiring soon!
-                    'seed_subscription' => true,
-                ],
-                [
-                    'owner' => $bilalOwner,
-                    'name' => 'Bilal Mobile & Accessories',
-                    'slug' => 'bilal-mobile-accessories',
-                    'type' => 'mobile-accessories',
-                    'city' => 'Multan',
-                    'phone' => '0301-8899776',
-                    'address' => 'Hussain Agahi Road, Multan',
-                    'base_daily_sale' => 29500,
-                    'with_investor' => false,
+                    'email' => 'bilal-mobile@retalors.test',
+                    'name' => 'Bilal Qureshi',
                     'plan' => $growthPlan,
                     'sub_status' => 'active',
                     'sub_starts' => $today->copy()->subDays(52),
                     'sub_ends' => $today->copy()->addDays(8),
-                    'seed_subscription' => true,
-                    'pending_renewal' => true,
+                    'with_investor' => false,
+                    'full_catalog' => false,
+                    'extra_payments' => ['pending'],
+                    'shops' => [
+                        ['name' => 'Bilal Mobile Hub — Saddar', 'slug' => 'bilal-mobile-saddar', 'type' => 'mobile-accessories', 'city' => 'Rawalpindi', 'phone' => '0312-6110001', 'base_sale' => 56000],
+                        ['name' => 'Bilal Mobile Hub — Commercial Market', 'slug' => 'bilal-mobile-commercial', 'type' => 'mobile-accessories', 'city' => 'Rawalpindi', 'phone' => '0312-6110002', 'base_sale' => 42000],
+                        ['name' => 'Bilal Mobile Hub — Hall Road', 'slug' => 'bilal-mobile-hall-road', 'type' => 'mobile-accessories', 'city' => 'Lahore', 'phone' => '0312-6110003', 'base_sale' => 63000],
+                    ],
                 ],
                 [
-                    'owner' => $usmanOwner,
-                    'name' => 'Usman Health Pharmacy',
-                    'slug' => 'usman-health-pharmacy',
-                    'type' => 'medical-pharmacy',
-                    'city' => 'Peshawar',
-                    'phone' => '0315-6677889',
-                    'address' => 'University Road, Peshawar',
-                    'base_daily_sale' => 19000,
+                    'email' => 'sara-garments@retalors.test',
+                    'name' => 'Sara Ahmed',
+                    'plan' => $growthPlan,
+                    'sub_status' => 'active',
+                    'sub_starts' => $today->copy()->subDays(15),
+                    'sub_ends' => $today->copy()->addDays(45),
                     'with_investor' => false,
+                    'full_catalog' => false,
+                    'shops' => [
+                        ['name' => 'Sara Fashion Point — D-Ground', 'slug' => 'sara-fashion-dground', 'type' => 'garments-clothing', 'city' => 'Faisalabad', 'phone' => '0321-7110001', 'base_sale' => 49000],
+                        ['name' => 'Sara Fashion Point — Liberty', 'slug' => 'sara-fashion-liberty', 'type' => 'garments-clothing', 'city' => 'Lahore', 'phone' => '0321-7110002', 'base_sale' => 55000],
+                    ],
+                ],
+                [
+                    'email' => 'usman-paan@retalors.test',
+                    'name' => 'Usman Farooq',
+                    'plan' => $growthPlan,
+                    'sub_status' => 'active',
+                    'sub_starts' => $today->copy()->subDays(18),
+                    'sub_ends' => $today->copy()->addDays(42),
+                    'with_investor' => false,
+                    'full_catalog' => false,
+                    'shops' => [
+                        ['name' => 'Usman Shahi Paan — Anarkali', 'slug' => 'usman-shahi-paan-anarkali', 'type' => 'paan-tobacco-shop', 'city' => 'Lahore', 'phone' => '0345-8110001', 'base_sale' => 34000],
+                        ['name' => 'Usman Shahi Paan — Barkat Market', 'slug' => 'usman-shahi-paan-barkat', 'type' => 'paan-tobacco-shop', 'city' => 'Lahore', 'phone' => '0345-8110002', 'base_sale' => 39000],
+                    ],
+                ],
+                [
+                    'email' => 'hamza-mart@retalors.test',
+                    'name' => 'Hamza Siddiqui',
+                    'plan' => $starterPlan,
+                    'sub_status' => 'active',
+                    'sub_starts' => $today->copy()->subDays(26),
+                    'sub_ends' => $today->copy()->addDays(4), // expiring soon
+                    'with_investor' => false,
+                    'full_catalog' => false,
+                    'shops' => [
+                        ['name' => 'Hamza Kiryana & Mart', 'slug' => 'hamza-kiryana-mart', 'type' => 'general-store', 'city' => 'Multan', 'phone' => '0302-9110001', 'base_sale' => 27000],
+                    ],
+                ],
+                [
+                    'email' => 'ayesha-pharma@retalors.test',
+                    'name' => 'Ayesha Khan',
+                    'plan' => $starterPlan,
+                    'sub_status' => 'active',
+                    'sub_starts' => $today->copy()->subDays(8),
+                    'sub_ends' => $today->copy()->addDays(22),
+                    'with_investor' => false,
+                    'full_catalog' => false,
+                    'shops' => [
+                        ['name' => 'Ayesha Health Pharmacy', 'slug' => 'ayesha-health-pharmacy', 'type' => 'medical-pharmacy', 'city' => 'Peshawar', 'phone' => '0315-9220001', 'base_sale' => 31000],
+                    ],
+                ],
+                [
+                    'email' => 'kamran-mobile@retalors.test',
+                    'name' => 'Kamran Ali',
                     'plan' => $trialPlan,
                     'sub_status' => 'trial',
                     'sub_starts' => $today->copy()->subDays(2),
                     'sub_ends' => $today->copy()->addDays(5),
-                    'seed_subscription' => true,
+                    'with_investor' => false,
+                    'full_catalog' => false,
+                    'shops' => [
+                        ['name' => 'Kamran Mobile Zone', 'slug' => 'kamran-mobile-zone', 'type' => 'mobile-accessories', 'city' => 'Gujranwala', 'phone' => '0303-9330001', 'base_sale' => 22000],
+                    ],
+                ],
+                [
+                    'email' => 'zain-fashion@retalors.test',
+                    'name' => 'Zainab & Zain Garments',
+                    'plan' => $starterPlan,
+                    'sub_status' => 'pending',
+                    'sub_starts' => $today->copy(),
+                    'sub_ends' => $today->copy()->addDays(30),
+                    'with_investor' => false,
+                    'full_catalog' => false,
+                    'shops' => [
+                        ['name' => 'Zain Fashion House', 'slug' => 'zain-fashion-house', 'type' => 'garments-clothing', 'city' => 'Sialkot', 'phone' => '0322-9440001', 'base_sale' => 25000],
+                    ],
                 ],
             ];
 
-            foreach ($shopSpecs as $idx => $spec) {
-                $owner = $spec['owner'];
-                $shopType = $shopTypes->get($spec['type']);
+            $shopIndex = 0;
 
-                $shop = Shop::updateOrCreate(
-                    ['slug' => $spec['slug']],
-                    [
-                        'owner_user_id' => $owner->id,
-                        'shop_type_id' => $shopType?->id,
-                        'name' => $spec['name'],
-                        'email' => $spec['slug'].'@retalors.test',
-                        'phone' => $spec['phone'],
-                        'address' => $spec['address'],
-                        'city' => $spec['city'],
-                        'status' => 'active',
-                    ],
+            foreach ($ownerGroups as $group) {
+                $owner = User::updateOrCreate(
+                    ['email' => $group['email']],
+                    ['name' => $group['name'], 'password' => 'password'],
                 );
 
-                // Attach Owner + Staff
-                $pivotMap = [
-                    $owner->id => ['role' => 'owner', 'status' => 'active'],
-                ];
-                if ($owner->id === $mainOwner->id) {
-                    $pivotMap[$demoStaff->id] = ['role' => 'staff', 'status' => 'active'];
-                    if ($idx < 3) {
+                $isMainOwner = $group['email'] === 'demo-owner@retalors.test';
+                $plan = $group['plan'];
+
+                foreach ($group['shops'] as $branchIdx => $spec) {
+                    $shopIndex++;
+                    $shopType = $shopTypes->get($spec['type']);
+                    $isPaanShop = $spec['type'] === 'paan-tobacco-shop';
+
+                    $shop = Shop::updateOrCreate(
+                        ['slug' => $spec['slug']],
+                        [
+                            'owner_user_id' => $owner->id,
+                            'shop_type_id' => $shopType?->id,
+                            'name' => $spec['name'],
+                            'email' => $spec['slug'].'@retalors.test',
+                            'phone' => $spec['phone'],
+                            'address' => 'Main Commercial Market, '.$spec['city'],
+                            'city' => $spec['city'],
+                            'status' => 'active',
+                        ],
+                    );
+
+                    // Attach Owner + Staff (strictly <= max_users)
+                    $pivotMap = [
+                        $owner->id => ['role' => 'owner', 'status' => 'active'],
+                    ];
+                    if ($isMainOwner) {
+                        $pivotMap[$demoStaff->id] = ['role' => 'staff', 'status' => 'active'];
                         $pivotMap[$demoManager->id] = ['role' => 'manager', 'status' => 'active'];
                     }
-                }
-                $shop->users()->syncWithoutDetaching($pivotMap);
+                    $shop->users()->syncWithoutDetaching($pivotMap);
 
-                // Subscription + Payments
-                if ($spec['seed_subscription']) {
-                    $subscription = Subscription::updateOrCreate(
-                        ['shop_id' => $shop->id, 'plan_id' => $spec['plan']->id],
-                        [
-                            'status' => $spec['sub_status'],
-                            'price' => $spec['plan']->price,
-                            'starts_at' => $spec['sub_starts']->toDateString(),
-                            'ends_at' => $spec['sub_ends']->toDateString(),
-                            'trial_ends_at' => $spec['sub_status'] === 'trial' ? $spec['sub_ends']->toDateString() : null,
-                            'subscribed_at' => $spec['sub_starts'],
-                            'notes' => 'Seeded demo subscription.',
-                        ],
-                    );
+                    // Seed owner's subscription on their primary branch (Branch #0)
+                    if ($branchIdx === 0) {
+                        $subscription = Subscription::updateOrCreate(
+                            ['shop_id' => $shop->id, 'plan_id' => $plan->id],
+                            [
+                                'status' => $group['sub_status'],
+                                'price' => $plan->price,
+                                'starts_at' => $group['sub_starts']->toDateString(),
+                                'ends_at' => $group['sub_ends']->toDateString(),
+                                'trial_ends_at' => $group['sub_status'] === 'trial' ? $group['sub_ends']->toDateString() : null,
+                                'subscribed_at' => $group['sub_starts'],
+                                'notes' => 'Seeded demo subscription.',
+                            ],
+                        );
 
-                    if ((float) $spec['plan']->price > 0 && ! SubscriptionPayment::where('subscription_id', $subscription->id)->exists()) {
-                        SubscriptionPayment::create([
-                            'subscription_id' => $subscription->id,
-                            'shop_id' => $shop->id,
-                            'plan_id' => $spec['plan']->id,
-                            'user_id' => $owner->id,
-                            'reviewed_by_admin_id' => $admin->id,
-                            'payment_method' => $idx % 2 === 0 ? 'ibft' : 'cash',
-                            'status' => 'approved',
-                            'amount' => $spec['plan']->price,
-                            'reference_no' => 'IBFT-'.strtoupper(Str::random(8)),
-                            'notes' => 'Initial subscription payment.',
-                            'admin_note' => 'Verified & approved.',
-                            'reviewed_at' => $now->copy()->subDays(min($idx + 2, 10)),
-                        ]);
+                        if ((float) $plan->price > 0 && ! SubscriptionPayment::where('subscription_id', $subscription->id)->exists()) {
+                            $isPendingOnly = $group['sub_status'] === 'pending';
 
-                        if (! empty($spec['pending_renewal'])) {
                             SubscriptionPayment::create([
                                 'subscription_id' => $subscription->id,
                                 'shop_id' => $shop->id,
-                                'plan_id' => $spec['plan']->id,
+                                'plan_id' => $plan->id,
                                 'user_id' => $owner->id,
-                                'payment_method' => 'ibft',
-                                'status' => 'pending',
-                                'amount' => $spec['plan']->price,
-                                'reference_no' => 'IBFT-RENEW-2026',
-                                'notes' => 'Early 2-month renewal transfer.',
+                                'reviewed_by_admin_id' => $isPendingOnly ? null : $admin->id,
+                                'payment_method' => $isPendingOnly ? 'ibft' : ($shopIndex % 2 === 0 ? 'cash' : 'ibft'),
+                                'status' => $isPendingOnly ? 'pending' : 'approved',
+                                'amount' => $plan->price,
+                                'reference_no' => 'IBFT-'.strtoupper(Str::random(8)),
+                                'notes' => $isPendingOnly ? 'New starter plan IBFT slip.' : 'Subscription payment verified.',
+                                'admin_note' => $isPendingOnly ? null : 'Approved by admin.',
+                                'reviewed_at' => $isPendingOnly ? null : $now->copy()->subDays(min($shopIndex, 10)),
                             ]);
-                        }
 
-                        if ($idx === 0) {
-                            SubscriptionPayment::create([
-                                'subscription_id' => $subscription->id,
-                                'shop_id' => $shop->id,
-                                'plan_id' => $spec['plan']->id,
-                                'user_id' => $owner->id,
-                                'payment_method' => 'ibft',
-                                'status' => 'pending',
-                                'amount' => $spec['plan']->price,
-                                'reference_no' => 'IBFT-ENT-8891',
-                                'notes' => 'Next month enterprise renewal slip.',
-                            ]);
-                            SubscriptionPayment::create([
-                                'subscription_id' => $subscription->id,
-                                'shop_id' => $shop->id,
-                                'plan_id' => $spec['plan']->id,
-                                'user_id' => $owner->id,
-                                'reviewed_by_admin_id' => $admin->id,
-                                'payment_method' => 'ibft',
-                                'status' => 'rejected',
-                                'amount' => $spec['plan']->price,
-                                'reference_no' => 'IBFT-BLUR-001',
-                                'notes' => 'Duplicate upload.',
-                                'admin_note' => 'Screenshot was unclear; please re-upload.',
-                                'reviewed_at' => $now->copy()->subDays(14),
-                            ]);
-                        }
-                    }
-                }
-
-                // 4. Import Starter Catalog + Set Stock Quantities & Logs
-                if ($shopType !== null) {
-                    $catalogSync->importGlobalCatalogForShop($shop, $shopType->id);
-                }
-
-                $shopProducts = $shop->products()->orderBy('id')->get();
-                if ($shopProducts->isNotEmpty() && ! ProductStockLog::where('shop_id', $shop->id)->exists()) {
-                    $stockLogRows = [];
-                    foreach ($shopProducts as $pIndex => $product) {
-                        $qty = $pIndex === 0 ? 3 : ($pIndex === 1 ? 5 : (25 + (($idx + $pIndex) * 7) % 60));
-                        $product->update([
-                            'stock_quantity' => $qty,
-                            'last_stock_quantity' => 0,
-                            'last_purchase_price' => $product->purchase_price,
-                            'last_sale_price' => $product->sale_price,
-                        ]);
-
-                        $stockLogRows[] = [
-                            'shop_id' => $shop->id,
-                            'product_id' => $product->id,
-                            'user_id' => $owner->id,
-                            'type' => 'create',
-                            'previous_stock_quantity' => 0,
-                            'new_stock_quantity' => $qty,
-                            'quantity_delta' => $qty,
-                            'previous_purchase_price' => null,
-                            'new_purchase_price' => $product->purchase_price,
-                            'previous_sale_price' => null,
-                            'new_sale_price' => $product->sale_price,
-                            'note' => 'Opening inventory',
-                            'created_at' => $now->copy()->subDays(90),
-                            'updated_at' => $now->copy()->subDays(90),
-                        ];
-                    }
-                    ProductStockLog::insert($stockLogRows);
-                }
-
-                // 5. 90 Days of Daily Sales (bulk insert, idempotent)
-                if (! Sale::where('shop_id', $shop->id)->exists()) {
-                    $saleRows = [];
-                    $baseSale = $spec['base_daily_sale'];
-
-                    for ($day = 89; $day >= 0; $day--) {
-                        $d = $today->copy()->subDays($day);
-                        $dateStr = $d->toDateString();
-                        $weekendBoost = $d->isWeekend() ? 1.18 : 1.0;
-                        $wave = 0.85 + ((($day * 13 + $idx * 7) % 35) / 100);
-                        $amount = round($baseSale * $weekendBoost * $wave, 2);
-
-                        $saleRows[] = [
-                            'shop_id' => $shop->id,
-                            'user_id' => ($day % 2 === 0 || $owner->id !== $mainOwner->id) ? $owner->id : $demoStaff->id,
-                            'sale_date' => $dateStr,
-                            'start_date' => $dateStr,
-                            'end_date' => $dateStr,
-                            'start_time' => '09:00',
-                            'end_time' => '21:30',
-                            'sales' => $amount,
-                            'created_at' => $d->copy()->setTime(21, 35),
-                            'updated_at' => $d->copy()->setTime(21, 35),
-                        ];
-                    }
-                    Sale::insert($saleRows);
-                }
-
-                // 6. 3 Months of Expense Types & Expenses (bulk insert, idempotent)
-                $expenseTypeNames = ['Shop Rent', 'Electricity Bill', 'Staff Tea & Meals', 'Transport & Delivery', 'Maintenance'];
-                $expenseTypeIds = [];
-                foreach ($expenseTypeNames as $typeName) {
-                    $et = ExpenseType::updateOrCreate(
-                        ['shop_id' => $shop->id, 'slug' => Str::slug($typeName)],
-                        ['name' => $typeName, 'status' => 'active'],
-                    );
-                    $expenseTypeIds[$typeName] = $et->id;
-                }
-
-                if (! Expense::where('shop_id', $shop->id)->exists()) {
-                    $expenseRows = [];
-                    for ($m = 0; $m < 3; $m++) {
-                        $rentDate = $today->copy()->subMonths($m)->startOfMonth()->addDays(2);
-                        $billDate = $today->copy()->subMonths($m)->startOfMonth()->addDays(10);
-
-                        $expenseRows[] = [
-                            'shop_id' => $shop->id,
-                            'expense_type_id' => $expenseTypeIds['Shop Rent'],
-                            'user_id' => $owner->id,
-                            'amount' => 45000 + ($idx * 5000),
-                            'expense_date' => $rentDate->toDateString(),
-                            'description' => 'Monthly shop rent',
-                            'created_at' => $rentDate,
-                            'updated_at' => $rentDate,
-                        ];
-                        $expenseRows[] = [
-                            'shop_id' => $shop->id,
-                            'expense_type_id' => $expenseTypeIds['Electricity Bill'],
-                            'user_id' => $owner->id,
-                            'amount' => 18500 + ($idx * 1500) + ($m * 800),
-                            'expense_date' => $billDate->toDateString(),
-                            'description' => 'WAPDA commercial electricity bill',
-                            'created_at' => $billDate,
-                            'updated_at' => $billDate,
-                        ];
-                    }
-
-                    // Bi-weekly operational expenses over 90 days
-                    for ($day = 85; $day >= 0; $day -= 5) {
-                        $d = $today->copy()->subDays($day);
-                        $typeKey = ($day % 10 === 0) ? 'Transport & Delivery' : 'Staff Tea & Meals';
-                        $expenseRows[] = [
-                            'shop_id' => $shop->id,
-                            'expense_type_id' => $expenseTypeIds[$typeKey],
-                            'user_id' => $owner->id,
-                            'amount' => $typeKey === 'Transport & Delivery' ? 2400 : 850,
-                            'expense_date' => $d->toDateString(),
-                            'description' => $typeKey === 'Transport & Delivery' ? 'Loader rickshaw & stock freight' : 'Daily staff tea & snacks',
-                            'created_at' => $d,
-                            'updated_at' => $d,
-                        ];
-                    }
-                    Expense::insert($expenseRows);
-                }
-
-                // 7. Suppliers + 3 Months of Purchases + Supplier Khata Transactions
-                if (! Supplier::where('shop_id', $shop->id)->exists()) {
-                    $supplierTemplates = [
-                        ['name' => 'Al-Fatah Wholesale Distributors', 'company' => 'Al-Fatah Traders', 'phone' => '0300-8441101'],
-                        ['name' => 'Bismillah Trading Co.', 'company' => 'Bismillah Corp', 'phone' => '0321-4552202'],
-                        ['name' => 'Lahore Cash & Supply', 'company' => 'LCS Logistics', 'phone' => '0333-9883303'],
-                    ];
-
-                    $suppliers = [];
-                    foreach ($supplierTemplates as $sIdx => $tpl) {
-                        $suppliers[] = Supplier::create([
-                            'shop_id' => $shop->id,
-                            'name' => $tpl['name'],
-                            'company' => $tpl['company'],
-                            'phone' => $tpl['phone'],
-                            'address' => $spec['city'].' Wholesale Market',
-                            'opening_balance' => $sIdx === 0 ? 15000 : 0,
-                            'current_balance' => $sIdx === 0 ? 15000 : 0,
-                            'status' => 'active',
-                        ]);
-                    }
-
-                    $supplierTxRows = [];
-                    for ($day = 84; $day >= 0; $day -= 7) {
-                        $d = $today->copy()->subDays($day);
-                        $supplier = $suppliers[($day / 7) % count($suppliers)];
-                        $amount = round($spec['base_daily_sale'] * 2.4, 2);
-                        $mode = ($day % 21 === 0) ? 'credit' : (($day % 14 === 0) ? 'partial' : 'cash');
-                        $paid = $mode === 'cash' ? $amount : ($mode === 'credit' ? 0 : round($amount * 0.6, 2));
-
-                        $purchase = Purchase::create([
-                            'shop_id' => $shop->id,
-                            'supplier_id' => $supplier->id,
-                            'user_id' => $owner->id,
-                            'start_date' => $d->toDateString(),
-                            'end_date' => $d->toDateString(),
-                            'start_time' => '10:00',
-                            'end_time' => '13:00',
-                            'amount' => $amount,
-                            'paid_amount' => $paid,
-                            'payment_status' => $mode,
-                            'description' => 'Weekly stock replenishment batch',
-                        ]);
-
-                        $due = round($amount - $paid, 2);
-                        if ($due > 0) {
-                            $supplier->current_balance = round((float) $supplier->current_balance + $due, 2);
-                            $supplierTxRows[] = [
-                                'shop_id' => $shop->id,
-                                'supplier_id' => $supplier->id,
-                                'purchase_id' => $purchase->id,
-                                'user_id' => $owner->id,
-                                'type' => 'purchase',
-                                'amount' => $due,
-                                'balance_after' => $supplier->current_balance,
-                                'transaction_date' => $d->toDateString(),
-                                'note' => 'Credit balance from purchase #'.$purchase->id,
-                                'created_at' => $d,
-                                'updated_at' => $d,
-                            ];
-                        }
-                    }
-
-                    // Record a supplier payment for each supplier with balance > 20000
-                    foreach ($suppliers as $supplier) {
-                        if ((float) $supplier->current_balance > 20000) {
-                            $payAmount = 15000.0;
-                            $supplier->current_balance = round((float) $supplier->current_balance - $payAmount, 2);
-                            $supplierTxRows[] = [
-                                'shop_id' => $shop->id,
-                                'supplier_id' => $supplier->id,
-                                'purchase_id' => null,
-                                'user_id' => $owner->id,
-                                'type' => 'payment',
-                                'amount' => $payAmount,
-                                'balance_after' => $supplier->current_balance,
-                                'transaction_date' => $today->copy()->subDays(2)->toDateString(),
-                                'note' => 'Cash payment settled with supplier',
-                                'created_at' => $now->copy()->subDays(2),
-                                'updated_at' => $now->copy()->subDays(2),
-                            ];
-                        }
-                        $supplier->save();
-                    }
-
-                    if ($supplierTxRows !== []) {
-                        SupplierTransaction::insert($supplierTxRows);
-                    }
-                }
-
-                // 8. Customers + Customer Khata (Udhaar / Wapsi)
-                if (! Customer::where('shop_id', $shop->id)->exists()) {
-                    $customerTemplates = [
-                        ['name' => 'Imran Butt', 'phone' => '03001122334', 'debit' => 8500, 'credit' => 3000],
-                        ['name' => 'Kashif Mehmood', 'phone' => '03212233445', 'debit' => 12000, 'credit' => 4500],
-                        ['name' => 'Zafar Iqbal', 'phone' => '03333344556', 'debit' => 4200, 'credit' => 4200],
-                        ['name' => 'Nadeem Sheikh', 'phone' => '03124455667', 'debit' => 16500, 'credit' => 6000],
-                        ['name' => 'Rashid Malik', 'phone' => '03455566778', 'debit' => 6800, 'credit' => 2000],
-                    ];
-
-                    $custTxRows = [];
-                    foreach ($customerTemplates as $cIdx => $ct) {
-                        $finalBal = round($ct['debit'] - $ct['credit'], 2);
-                        $customer = Customer::create([
-                            'shop_id' => $shop->id,
-                            'name' => $ct['name'],
-                            'phone' => $ct['phone'],
-                            'address' => 'Street '.($cIdx + 4).', '.$spec['city'],
-                            'opening_balance' => 0,
-                            'current_balance' => $finalBal,
-                            'status' => 'active',
-                        ]);
-
-                        $d1 = $today->copy()->subDays(12 - $cIdx);
-                        $d2 = $today->copy()->subDays(4 - min($cIdx, 3));
-
-                        $custTxRows[] = [
-                            'shop_id' => $shop->id,
-                            'customer_id' => $customer->id,
-                            'user_id' => $owner->id,
-                            'type' => 'debit',
-                            'amount' => $ct['debit'],
-                            'balance_after' => $ct['debit'],
-                            'transaction_date' => $d1->toDateString(),
-                            'note' => 'Monthly udhaar bill',
-                            'created_at' => $d1,
-                            'updated_at' => $d1,
-                        ];
-                        $custTxRows[] = [
-                            'shop_id' => $shop->id,
-                            'customer_id' => $customer->id,
-                            'user_id' => $owner->id,
-                            'type' => 'credit',
-                            'amount' => $ct['credit'],
-                            'balance_after' => $finalBal,
-                            'transaction_date' => $d2->toDateString(),
-                            'note' => 'Cash wapsi received',
-                            'created_at' => $d2,
-                            'updated_at' => $d2,
-                        ];
-                    }
-                    CustomerTransaction::insert($custTxRows);
-                }
-
-                // 9. Investors & Last 14 Days of Investor Daily Earnings (for 2 main shops)
-                if ($spec['with_investor']) {
-                    $investor = ShopInvestor::updateOrCreate(
-                        ['shop_id' => $shop->id, 'user_id' => $demoInvestorUser->id],
-                        [
-                            'name' => $demoInvestorUser->name,
-                            'email' => $demoInvestorUser->email,
-                            'payout_type' => 'percentage',
-                            'payout_value' => $idx === 0 ? 15 : 10,
-                            'status' => 'active',
-                            'notes' => 'Silent partner profit share.',
-                        ],
-                    );
-
-                    if (! ShopInvestorDailyEarning::where('shop_investor_id', $investor->id)->exists()) {
-                        $earningRows = [];
-                        for ($day = 13; $day >= 0; $day--) {
-                            $d = $today->copy()->subDays($day);
-                            $salesAmt = round($spec['base_daily_sale'] * 0.95, 2);
-                            $opExp = 2500.0;
-                            $profitBefore = round($salesAmt - $opExp, 2);
-                            $payoutAmt = round($profitBefore * ((float) $investor->payout_value / 100), 2);
-
-                            $earningRows[] = [
-                                'shop_id' => $shop->id,
-                                'shop_investor_id' => $investor->id,
-                                'generated_by_user_id' => $owner->id,
-                                'report_date' => $d->toDateString(),
-                                'total_sales' => $salesAmt,
-                                'operating_expenses' => $opExp,
-                                'investor_expenses' => $payoutAmt,
-                                'profit_before_investor_payout' => $profitBefore,
-                                'total_expenses' => round($opExp + $payoutAmt, 2),
-                                'net_profit' => round($profitBefore - $payoutAmt, 2),
-                                'payout_type' => $investor->payout_type,
-                                'payout_value' => $investor->payout_value,
-                                'payout_amount' => $payoutAmt,
-                                'status' => 'generated',
-                                'notes' => 'Auto-seeded daily partner share',
-                                'created_at' => $d,
-                                'updated_at' => $d,
-                            ];
-                        }
-                        ShopInvestorDailyEarning::insert($earningRows);
-                    }
-                }
-
-                // 10. Stock Audits (completed monthly & weekly + 1 daily draft)
-                if ($shopProducts->isNotEmpty() && ! StockAudit::where('shop_id', $shop->id)->exists()) {
-                    $auditConfigs = [
-                        ['frequency' => 'monthly', 'status' => 'completed', 'days_ago' => 20, 'notes' => 'End-of-month full shelf verification'],
-                        ['frequency' => 'weekly', 'status' => 'completed', 'days_ago' => 5, 'notes' => 'Weekly fast-moving items count'],
-                        ['frequency' => 'daily', 'status' => 'draft', 'days_ago' => 0, 'notes' => 'Today evening draft count by staff'],
-                    ];
-
-                    foreach ($auditConfigs as $aIdx => $ac) {
-                        $auditDate = $today->copy()->subDays($ac['days_ago']);
-                        $audit = StockAudit::create([
-                            'shop_id' => $shop->id,
-                            'created_by_user_id' => $owner->id === $mainOwner->id ? $demoStaff->id : $owner->id,
-                            'finalized_by_user_id' => $ac['status'] === 'completed' ? $owner->id : null,
-                            'frequency' => $ac['frequency'],
-                            'audit_date' => $auditDate->toDateString(),
-                            'status' => $ac['status'],
-                            'notes' => $ac['notes'],
-                            'completed_at' => $ac['status'] === 'completed' ? $auditDate->copy()->setTime(22, 0) : null,
-                        ]);
-
-                        $matched = 0;
-                        $varied = 0;
-                        $varValTotal = 0.0;
-                        $itemRows = [];
-
-                        foreach ($shopProducts as $pIdx => $product) {
-                            $sysQty = (int) $product->stock_quantity;
-                            $delta = ($pIdx === 0 && $aIdx > 0) ? -1 : 0;
-                            $counted = max($sysQty + $delta, 0);
-                            $varQty = $counted - $sysQty;
-                            $varVal = round($varQty * (float) $product->purchase_price, 2);
-
-                            if ($varQty === 0) {
-                                $matched++;
-                            } else {
-                                $varied++;
-                                $varValTotal += $varVal;
+                            foreach ($group['extra_payments'] ?? [] as $extraStatus) {
+                                SubscriptionPayment::create([
+                                    'subscription_id' => $subscription->id,
+                                    'shop_id' => $shop->id,
+                                    'plan_id' => $plan->id,
+                                    'user_id' => $owner->id,
+                                    'reviewed_by_admin_id' => $extraStatus === 'rejected' ? $admin->id : null,
+                                    'payment_method' => 'ibft',
+                                    'status' => $extraStatus,
+                                    'amount' => $plan->price,
+                                    'reference_no' => 'IBFT-'.strtoupper($extraStatus).'-'.$shop->id,
+                                    'notes' => $extraStatus === 'pending' ? 'Early renewal transfer slip.' : 'Unclear screenshot re-upload.',
+                                    'admin_note' => $extraStatus === 'rejected' ? 'Blurry receipt; please re-upload.' : null,
+                                    'reviewed_at' => $extraStatus === 'rejected' ? $now->copy()->subDays(12) : null,
+                                ]);
                             }
+                        }
+                    }
 
-                            $itemRows[] = [
-                                'stock_audit_id' => $audit->id,
-                                'product_id' => $product->id,
-                                'system_quantity' => $sysQty,
-                                'counted_quantity' => $counted,
-                                'variance_quantity' => $varQty,
-                                'unit_cost' => $product->purchase_price,
-                                'variance_value' => $varVal,
-                                'note' => $varQty < 0 ? 'Damaged/missing unit' : null,
-                                'created_at' => $auditDate,
-                                'updated_at' => $auditDate,
+                    // 5. Bulk Seed Products from ShopType Global Catalog (108 for demo-owner's 5 Paan shops, 30 for others)
+                    if ($shopType !== null && ! Product::where('shop_id', $shop->id)->exists()) {
+                        $gCats = $globalCategoriesByType->get($shopType->id, collect());
+                        $localCatByGlobalId = [];
+                        foreach ($gCats as $gCat) {
+                            $cat = Category::firstOrCreate(
+                                ['shop_id' => $shop->id, 'slug' => $gCat->slug],
+                                [
+                                    'global_category_id' => $gCat->id,
+                                    'name' => $gCat->name,
+                                    'status' => 'active',
+                                ],
+                            );
+                            $localCatByGlobalId[$gCat->id] = $cat->id;
+                        }
+
+                        $gProds = $globalProductsByType->get($shopType->id, collect());
+                        if (! $group['full_catalog']) {
+                            $gProds = $gProds->take(30);
+                        }
+
+                        $prodRows = [];
+                        foreach ($gProds as $pIdx => $gp) {
+                            $qty = match ($pIdx) {
+                                0 => 0,
+                                1 => 2,
+                                2 => 4,
+                                3 => 5,
+                                default => 12 + (($shopIndex * 5 + $pIdx * 7) % 65),
+                            };
+
+                            $prodRows[] = [
+                                'shop_id' => $shop->id,
+                                'category_id' => $gp->global_category_id ? ($localCatByGlobalId[$gp->global_category_id] ?? null) : null,
+                                'global_product_id' => $gp->id,
+                                'name' => $gp->name,
+                                'slug' => $gp->slug,
+                                'sku' => $gp->sku,
+                                'description' => $gp->description,
+                                'purchase_price' => $gp->default_purchase_price,
+                                'sale_price' => $gp->default_sale_price,
+                                'stock_quantity' => $qty,
+                                'last_purchase_price' => $gp->default_purchase_price,
+                                'last_sale_price' => $gp->default_sale_price,
+                                'last_stock_quantity' => 0,
+                                'status' => 'active',
+                                'created_at' => $now->copy()->subDays(90),
+                                'updated_at' => $now->copy()->subDays(90),
                             ];
                         }
 
-                        StockAuditItem::insert($itemRows);
-                        $audit->update([
-                            'total_items' => count($itemRows),
-                            'matched_items' => $matched,
-                            'variance_items' => $varied,
-                            'variance_value' => round($varValTotal, 2),
-                        ]);
+                        foreach (array_chunk($prodRows, 100) as $chunk) {
+                            Product::insert($chunk);
+                        }
+
+                        // Opening stock logs for first 12 products
+                        $sampleProducts = $shop->products()->orderBy('id')->take(12)->get();
+                        $logRows = [];
+                        foreach ($sampleProducts as $sp) {
+                            $logRows[] = [
+                                'shop_id' => $shop->id,
+                                'product_id' => $sp->id,
+                                'user_id' => $owner->id,
+                                'type' => 'create',
+                                'previous_stock_quantity' => 0,
+                                'new_stock_quantity' => $sp->stock_quantity,
+                                'quantity_delta' => $sp->stock_quantity,
+                                'previous_purchase_price' => null,
+                                'new_purchase_price' => $sp->purchase_price,
+                                'previous_sale_price' => null,
+                                'new_sale_price' => $sp->sale_price,
+                                'note' => 'Opening inventory',
+                                'created_at' => $now->copy()->subDays(90),
+                                'updated_at' => $now->copy()->subDays(90),
+                            ];
+                        }
+                        if ($logRows !== []) {
+                            ProductStockLog::insert($logRows);
+                        }
+                    }
+
+                    // 6. 90 Days of Daily Sales (overnight 14:00 -> 02:00 next day for Paan shops!)
+                    if (! Sale::where('shop_id', $shop->id)->exists()) {
+                        $saleRows = [];
+                        $baseSale = $spec['base_sale'];
+
+                        for ($day = 89; $day >= 0; $day--) {
+                            $d = $today->copy()->subDays($day);
+                            $startDateStr = $d->toDateString();
+                            $endDateStr = $isPaanShop ? $d->copy()->addDay()->toDateString() : $startDateStr;
+                            $weekendBoost = $d->isWeekend() ? 1.22 : 1.0;
+                            $wave = 0.85 + ((($day * 11 + $shopIndex * 7) % 32) / 100);
+                            $amount = round($baseSale * $weekendBoost * $wave, 2);
+
+                            $saleRows[] = [
+                                'shop_id' => $shop->id,
+                                'user_id' => ($isMainOwner && $day % 2 === 1) ? $demoStaff->id : $owner->id,
+                                'sale_date' => $startDateStr,
+                                'start_date' => $startDateStr,
+                                'end_date' => $endDateStr,
+                                'start_time' => $isPaanShop ? '14:00' : '09:00',
+                                'end_time' => $isPaanShop ? '02:00' : '22:00',
+                                'sales' => $amount,
+                                'created_at' => $d->copy()->setTime(22, 15),
+                                'updated_at' => $d->copy()->setTime(22, 15),
+                            ];
+                        }
+                        Sale::insert($saleRows);
+                    }
+
+                    // 7. 3 Months of Expenses
+                    $expenseTypeNames = ['Shop Rent', 'Electricity Bill', 'Staff Tea & Meals', 'Transport & Delivery', 'Maintenance'];
+                    $expenseTypeIds = [];
+                    foreach ($expenseTypeNames as $typeName) {
+                        $et = ExpenseType::firstOrCreate(
+                            ['shop_id' => $shop->id, 'slug' => Str::slug($typeName)],
+                            ['name' => $typeName, 'status' => 'active'],
+                        );
+                        $expenseTypeIds[$typeName] = $et->id;
+                    }
+
+                    if (! Expense::where('shop_id', $shop->id)->exists()) {
+                        $expenseRows = [];
+                        for ($m = 0; $m < 3; $m++) {
+                            $rentDate = $today->copy()->subMonths($m)->startOfMonth()->addDays(2);
+                            $billDate = $today->copy()->subMonths($m)->startOfMonth()->addDays(10);
+
+                            $expenseRows[] = [
+                                'shop_id' => $shop->id,
+                                'expense_type_id' => $expenseTypeIds['Shop Rent'],
+                                'user_id' => $owner->id,
+                                'amount' => 40000 + (($shopIndex % 5) * 6000),
+                                'expense_date' => $rentDate->toDateString(),
+                                'description' => 'Monthly shop rent',
+                                'created_at' => $rentDate,
+                                'updated_at' => $rentDate,
+                            ];
+                            $expenseRows[] = [
+                                'shop_id' => $shop->id,
+                                'expense_type_id' => $expenseTypeIds['Electricity Bill'],
+                                'user_id' => $owner->id,
+                                'amount' => 16000 + (($shopIndex % 4) * 2000),
+                                'expense_date' => $billDate->toDateString(),
+                                'description' => 'Commercial electricity bill',
+                                'created_at' => $billDate,
+                                'updated_at' => $billDate,
+                            ];
+                        }
+
+                        for ($day = 84; $day >= 0; $day -= 7) {
+                            $d = $today->copy()->subDays($day);
+                            $typeKey = ($day % 14 === 0) ? 'Transport & Delivery' : 'Staff Tea & Meals';
+                            $expenseRows[] = [
+                                'shop_id' => $shop->id,
+                                'expense_type_id' => $expenseTypeIds[$typeKey],
+                                'user_id' => $owner->id,
+                                'amount' => $typeKey === 'Transport & Delivery' ? 2200 : 950,
+                                'expense_date' => $d->toDateString(),
+                                'description' => $typeKey === 'Transport & Delivery' ? 'Stock transport & loader' : 'Daily staff tea & ice',
+                                'created_at' => $d,
+                                'updated_at' => $d,
+                            ];
+                        }
+                        Expense::insert($expenseRows);
+                    }
+
+                    // 8. Suppliers + 3 Months of Purchases + Supplier Khata
+                    if (! Supplier::where('shop_id', $shop->id)->exists()) {
+                        $supplierTemplates = $isPaanShop
+                            ? [
+                                ['name' => 'Jodia Bazar Paan & Supari Mart', 'company' => 'Jodia Wholesale', 'phone' => '0300-2211401'],
+                                ['name' => 'Karachi Tobacco Distributors', 'company' => 'KTD Agencies', 'phone' => '0321-3322502'],
+                                ['name' => 'Beverage Express Depot', 'company' => 'Cold Drinks Supply', 'phone' => '0333-4433603'],
+                            ]
+                            : [
+                                ['name' => 'Al-Fatah Wholesale Distributors', 'company' => 'Al-Fatah Traders', 'phone' => '0300-8441101'],
+                                ['name' => 'Bismillah Trading Co.', 'company' => 'Bismillah Corp', 'phone' => '0321-4552202'],
+                                ['name' => 'City Cash & Supply', 'company' => 'CCS Logistics', 'phone' => '0333-9883303'],
+                            ];
+
+                        $suppliers = [];
+                        foreach ($supplierTemplates as $sIdx => $tpl) {
+                            $suppliers[] = Supplier::create([
+                                'shop_id' => $shop->id,
+                                'name' => $tpl['name'],
+                                'company' => $tpl['company'],
+                                'phone' => $tpl['phone'],
+                                'address' => $spec['city'].' Wholesale Market',
+                                'opening_balance' => $sIdx === 0 ? 12000 : 0,
+                                'current_balance' => $sIdx === 0 ? 12000 : 0,
+                                'status' => 'active',
+                            ]);
+                        }
+
+                        $supplierTxRows = [];
+                        for ($day = 84; $day >= 0; $day -= 7) {
+                            $d = $today->copy()->subDays($day);
+                            $supplier = $suppliers[($day / 7) % count($suppliers)];
+                            $amount = round($spec['base_sale'] * 2.1, 2);
+                            $mode = ($day % 21 === 0) ? 'credit' : (($day % 14 === 0) ? 'partial' : 'cash');
+                            $paid = $mode === 'cash' ? $amount : ($mode === 'credit' ? 0 : round($amount * 0.65, 2));
+
+                            $purchase = Purchase::create([
+                                'shop_id' => $shop->id,
+                                'supplier_id' => $supplier->id,
+                                'user_id' => $owner->id,
+                                'start_date' => $d->toDateString(),
+                                'end_date' => $d->toDateString(),
+                                'start_time' => '10:00',
+                                'end_time' => '12:30',
+                                'amount' => $amount,
+                                'paid_amount' => $paid,
+                                'payment_status' => $mode,
+                                'description' => 'Weekly wholesale stock batch',
+                            ]);
+
+                            $due = round($amount - $paid, 2);
+                            if ($due > 0) {
+                                $supplier->current_balance = round((float) $supplier->current_balance + $due, 2);
+                                $supplierTxRows[] = [
+                                    'shop_id' => $shop->id,
+                                    'supplier_id' => $supplier->id,
+                                    'purchase_id' => $purchase->id,
+                                    'user_id' => $owner->id,
+                                    'type' => 'purchase',
+                                    'amount' => $due,
+                                    'balance_after' => $supplier->current_balance,
+                                    'transaction_date' => $d->toDateString(),
+                                    'note' => 'Credit balance from purchase #'.$purchase->id,
+                                    'created_at' => $d,
+                                    'updated_at' => $d,
+                                ];
+                            }
+                        }
+
+                        foreach ($suppliers as $supplier) {
+                            if ((float) $supplier->current_balance > 18000) {
+                                $pay = 12000.0;
+                                $supplier->current_balance = round((float) $supplier->current_balance - $pay, 2);
+                                $supplierTxRows[] = [
+                                    'shop_id' => $shop->id,
+                                    'supplier_id' => $supplier->id,
+                                    'purchase_id' => null,
+                                    'user_id' => $owner->id,
+                                    'type' => 'payment',
+                                    'amount' => $pay,
+                                    'balance_after' => $supplier->current_balance,
+                                    'transaction_date' => $today->copy()->subDays(2)->toDateString(),
+                                    'note' => 'Cash payment settled',
+                                    'created_at' => $now->copy()->subDays(2),
+                                    'updated_at' => $now->copy()->subDays(2),
+                                ];
+                            }
+                            $supplier->save();
+                        }
+
+                        if ($supplierTxRows !== []) {
+                            SupplierTransaction::insert($supplierTxRows);
+                        }
+                    }
+
+                    // 9. Customers + Customer Khata (Udhaar / Wapsi)
+                    if (! Customer::where('shop_id', $shop->id)->exists()) {
+                        $customerTemplates = [
+                            ['name' => 'Imran Butt', 'phone' => '03001122334', 'debit' => 6500, 'credit' => 2500],
+                            ['name' => 'Kashif Mehmood', 'phone' => '03212233445', 'debit' => 9800, 'credit' => 4000],
+                            ['name' => 'Zafar Iqbal', 'phone' => '03333344556', 'debit' => 3500, 'credit' => 3500],
+                            ['name' => 'Nadeem Sheikh', 'phone' => '03124455667', 'debit' => 14200, 'credit' => 5200],
+                        ];
+
+                        $custTxRows = [];
+                        foreach ($customerTemplates as $cIdx => $ct) {
+                            $finalBal = round($ct['debit'] - $ct['credit'], 2);
+                            $customer = Customer::create([
+                                'shop_id' => $shop->id,
+                                'name' => $ct['name'],
+                                'phone' => $ct['phone'],
+                                'address' => 'Block '.($cIdx + 2).', '.$spec['city'],
+                                'opening_balance' => 0,
+                                'current_balance' => $finalBal,
+                                'status' => 'active',
+                            ]);
+
+                            $d1 = $today->copy()->subDays(10 - $cIdx);
+                            $d2 = $today->copy()->subDays(3);
+
+                            $custTxRows[] = [
+                                'shop_id' => $shop->id,
+                                'customer_id' => $customer->id,
+                                'user_id' => $owner->id,
+                                'type' => 'debit',
+                                'amount' => $ct['debit'],
+                                'balance_after' => $ct['debit'],
+                                'transaction_date' => $d1->toDateString(),
+                                'note' => 'Regular khata udhaar',
+                                'created_at' => $d1,
+                                'updated_at' => $d1,
+                            ];
+                            $custTxRows[] = [
+                                'shop_id' => $shop->id,
+                                'customer_id' => $customer->id,
+                                'user_id' => $owner->id,
+                                'type' => 'credit',
+                                'amount' => $ct['credit'],
+                                'balance_after' => $finalBal,
+                                'transaction_date' => $d2->toDateString(),
+                                'note' => 'Cash wapsi received',
+                                'created_at' => $d2,
+                                'updated_at' => $d2,
+                            ];
+                        }
+                        CustomerTransaction::insert($custTxRows);
+                    }
+
+                    // 10. Investors & 14-day Investor Daily Earnings (strictly <= max_investors)
+                    if ($group['with_investor'] && $branchIdx < 2 && $plan->max_investors > 0) {
+                        $investor = ShopInvestor::updateOrCreate(
+                            ['shop_id' => $shop->id, 'user_id' => $demoInvestorUser->id],
+                            [
+                                'name' => $demoInvestorUser->name,
+                                'email' => $demoInvestorUser->email,
+                                'payout_type' => 'percentage',
+                                'payout_value' => $branchIdx === 0 ? 15 : 10,
+                                'status' => 'active',
+                                'notes' => 'Silent partner profit share.',
+                            ],
+                        );
+
+                        if (! ShopInvestorDailyEarning::where('shop_investor_id', $investor->id)->exists()) {
+                            $earningRows = [];
+                            for ($day = 13; $day >= 0; $day--) {
+                                $d = $today->copy()->subDays($day);
+                                $salesAmt = round($spec['base_sale'] * 0.95, 2);
+                                $opExp = 2400.0;
+                                $profitBefore = round($salesAmt - $opExp, 2);
+                                $payoutAmt = round($profitBefore * ((float) $investor->payout_value / 100), 2);
+
+                                $earningRows[] = [
+                                    'shop_id' => $shop->id,
+                                    'shop_investor_id' => $investor->id,
+                                    'generated_by_user_id' => $owner->id,
+                                    'report_date' => $d->toDateString(),
+                                    'total_sales' => $salesAmt,
+                                    'operating_expenses' => $opExp,
+                                    'investor_expenses' => $payoutAmt,
+                                    'profit_before_investor_payout' => $profitBefore,
+                                    'total_expenses' => round($opExp + $payoutAmt, 2),
+                                    'net_profit' => round($profitBefore - $payoutAmt, 2),
+                                    'payout_type' => $investor->payout_type,
+                                    'payout_value' => $investor->payout_value,
+                                    'payout_amount' => $payoutAmt,
+                                    'status' => 'generated',
+                                    'notes' => 'Daily partner share',
+                                    'created_at' => $d,
+                                    'updated_at' => $d,
+                                ];
+                            }
+                            ShopInvestorDailyEarning::insert($earningRows);
+                        }
+                    }
+
+                    // 11. Real-World Stock Audits: 5 per shop (2 completed monthly, 2 completed weekly, 1 daily draft)
+                    if (! StockAudit::where('shop_id', $shop->id)->exists()) {
+                        $auditProducts = $shop->products()->orderBy('id')->take(12)->get();
+
+                        if ($auditProducts->isNotEmpty()) {
+                            $auditConfigs = [
+                                ['frequency' => 'monthly', 'status' => 'completed', 'days_ago' => 60, 'notes' => 'Month 1 full physical shelf audit'],
+                                ['frequency' => 'monthly', 'status' => 'completed', 'days_ago' => 30, 'notes' => 'Month 2 full physical shelf audit'],
+                                ['frequency' => 'weekly', 'status' => 'completed', 'days_ago' => 14, 'notes' => 'Bi-weekly fast-moving items count'],
+                                ['frequency' => 'weekly', 'status' => 'completed', 'days_ago' => 7, 'notes' => 'Last week shelf verification'],
+                                ['frequency' => 'daily', 'status' => 'draft', 'days_ago' => 0, 'notes' => 'Today evening draft count — waiting for owner approval'],
+                            ];
+
+                            foreach ($auditConfigs as $aIdx => $ac) {
+                                $auditDate = $today->copy()->subDays($ac['days_ago']);
+                                $audit = StockAudit::create([
+                                    'shop_id' => $shop->id,
+                                    'created_by_user_id' => $isMainOwner ? $demoStaff->id : $owner->id,
+                                    'finalized_by_user_id' => $ac['status'] === 'completed' ? $owner->id : null,
+                                    'frequency' => $ac['frequency'],
+                                    'audit_date' => $auditDate->toDateString(),
+                                    'status' => $ac['status'],
+                                    'notes' => $ac['notes'],
+                                    'completed_at' => $ac['status'] === 'completed' ? $auditDate->copy()->setTime(23, 0) : null,
+                                ]);
+
+                                $matched = 0;
+                                $varied = 0;
+                                $varValTotal = 0.0;
+                                $itemRows = [];
+
+                                foreach ($auditProducts as $pIdx => $product) {
+                                    $sysQty = (int) $product->stock_quantity;
+                                    // Realistic variances: mostly matched, small shortages (-1 to -3), occasional +1 surplus
+                                    $delta = 0;
+                                    if ($pIdx === 1) {
+                                        $delta = -min(2, $sysQty);
+                                    } elseif ($pIdx === 4 && $aIdx % 2 === 0) {
+                                        $delta = -min(1, $sysQty);
+                                    } elseif ($pIdx === 7 && $aIdx >= 2) {
+                                        $delta = 1;
+                                    } elseif ($pIdx === 10 && $aIdx === 4) {
+                                        $delta = -min(3, $sysQty);
+                                    }
+
+                                    $counted = max($sysQty + $delta, 0);
+                                    $varQty = $counted - $sysQty;
+                                    $varVal = round($varQty * (float) $product->purchase_price, 2);
+
+                                    if ($varQty === 0) {
+                                        $matched++;
+                                    } else {
+                                        $varied++;
+                                        $varValTotal += $varVal;
+                                    }
+
+                                    $itemRows[] = [
+                                        'stock_audit_id' => $audit->id,
+                                        'product_id' => $product->id,
+                                        'system_quantity' => $sysQty,
+                                        'counted_quantity' => $counted,
+                                        'variance_quantity' => $varQty,
+                                        'unit_cost' => $product->purchase_price,
+                                        'variance_value' => $varVal,
+                                        'note' => $varQty < 0 ? 'Shortage / damaged stock' : ($varQty > 0 ? 'Extra pack found on back shelf' : null),
+                                        'created_at' => $auditDate,
+                                        'updated_at' => $auditDate,
+                                    ];
+                                }
+
+                                StockAuditItem::insert($itemRows);
+                                $audit->update([
+                                    'total_items' => count($itemRows),
+                                    'matched_items' => $matched,
+                                    'variance_items' => $varied,
+                                    'variance_value' => round($varValTotal, 2),
+                                ]);
+                            }
+                        }
                     }
                 }
             }
 
-            $this->command?->info('Rich 3-month multi-shop demo data seeded successfully (5 shops for demo-owner@retalors.test + 3 extra shopowners).');
+            $this->command?->info('Demo data seeded: 5 Shop Types (540+ global products), 10 owners, 24 shops (strictly within max_shops), 90-day sales, khata, and 120 stock audits.');
         });
     }
 }
